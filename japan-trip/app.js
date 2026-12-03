@@ -36,7 +36,7 @@ FIELDS.asset=[FIELD("title","Attachment title","text",{required:true,full:true})
 for(const type of ["task","stop","activity","booking","decision","leg","asset","expense","reminder"]){
   FIELDS[type].push(FIELD("visibility","Visibility","select",{options:[["shared","Shared — trip members"],["private","Private — owner and selected members"]],full:true}));
 }
-const state={costSummaryOpen:localStorage.getItem('trip-planner-cost-summary-open')==='1',costCurrency:localStorage.getItem('trip-planner-cost-currency')==='JPY'?'JPY':'GBP',preview:false,members:[],client:null,user:null,trips:[],tripId:null,tab:"plan",moreTab:"explore",filter:"open",category:"all",search:"",savedSearch:"",savedCategory:"all",savedStatus:"active",selectedDay:null,detailKey:null,walletSearch:"",walletFilter:"all",ticketIndex:0,data:{tasks:[],trip_stops:[],activities:[],bookings:[],decisions:[],transport_legs:[],trip_assets:[],trip_expenses:[],trip_reminders:[],trip_reminders:[]},invites:[],member:null,demo:isDemo,busy:false,refreshVersion:0,channel:null};
+const state={costSummaryOpen:localStorage.getItem('trip-planner-cost-summary-open')==='1',costCurrency:localStorage.getItem('trip-planner-cost-currency')==='JPY'?'JPY':'GBP',preview:false,members:[],client:null,user:null,trips:[],tripId:null,tab:"plan",moreTab:"explore",filter:"open",category:"all",search:"",savedSearch:"",savedCategory:"all",savedStatus:"active",selectedDay:null,detailKey:null,walletSearch:"",walletFilter:"all",ticketIndex:0,data:{tasks:[],trip_stops:[],activities:[],bookings:[],decisions:[],transport_legs:[],trip_assets:[],trip_expenses:[],trip_reminders:[]},invites:[],member:null,demo:isDemo,busy:false,refreshVersion:0,channel:null};
 const day=date => date ? new Date(date+"T12:00:00Z").toLocaleDateString("en-GB",{day:"numeric",month:"short",timeZone:"UTC"}) : "Date TBC";
 const longDay=date => date ? new Date(date+"T12:00:00Z").toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short",year:"numeric",timeZone:"UTC"}) : "Date TBC";
 const nights=(from,to)=>from&&to?Math.max(0,Math.round((Date.parse(to+"T00:00:00Z")-Date.parse(from+"T00:00:00Z"))/86400000)):0;
@@ -63,7 +63,7 @@ function demoFixture(){
     {id:uid(),location:"Tokyo",starts_on:"2027-02-02",ends_on:"2027-02-07",status:"planned",accommodation_name:"",notes:"Example city stay."},
     {id:uid(),location:"Kyoto",starts_on:"2027-02-07",ends_on:"2027-02-11",status:"planned",accommodation_name:"",notes:"Example city stay."}
   ],activities:[{id:uid(),title:"Explore the old city",location:"Kyoto",activity_date:"2027-02-08",type:"sightseeing",status:"planned",notes:"Example activity."}],
-  bookings:[],decisions:[{id:uid(),subject:"Which cities to visit?",outcome:"Tokyo and Kyoto",status:"confirmed",notes:"Example decision."}],transport_legs:[],trip_assets:[],trip_expenses:[],trip_reminders:[],trip_reminders:[{id:uid(),title:"Special-edition card artwork",category:"Pokémon cards",notes:"Example saved reminder for something to look out for while shopping.",link_url:"",image_data_url:"",status:"active",visibility:"shared",private_user_ids:[]} ]};
+  bookings:[],decisions:[{id:uid(),subject:"Which cities to visit?",outcome:"Tokyo and Kyoto",status:"confirmed",notes:"Example decision."}],transport_legs:[],trip_assets:[],trip_expenses:[],trip_reminders:[{id:uid(),title:"Special-edition card artwork",category:"Pokémon cards",notes:"Example saved reminder for something to look out for while shopping.",link_url:"",image_data_url:"",status:"active",visibility:"shared",private_user_ids:[]} ]};
   d.trip_stops[0].accommodation_name="City apartment Tokyo";
   d.trip_stops[1].accommodation_name="Garden House Kyoto";
   const stayId=uid(),railId=uid(),activityId=uid();
@@ -127,19 +127,21 @@ async function loadTrip(){
     if(current!==state.refreshVersion||id!==state.tripId||!state.preview)return;
     state.data=snapshot.data;subscribe(id);render();return;
   }
-  const jobs=[
-    ...["tasks","trip_stops","activities","bookings","decisions","transport_legs","trip_assets","trip_expenses","trip_reminders"].map(name=>state.client.from(name).select("*").eq("trip_id",id)),
-    isOwner()?state.client.rpc("trip_member_directory",{p_trip_id:id}):state.client.from("trip_members").select("*").eq("trip_id",id)
-  ];
-  if(isOwner())jobs.push(state.client.from("trip_invitations").select("*").eq("trip_id",id).order("created_at",{ascending:false}));
-  const results=await Promise.all(jobs);
+  // Name the query results instead of relying on numeric offsets: adding a
+  // new trip data table must never change which rows are members/invitations.
+  const owner=isOwner();
+  const tables=["tasks","trip_stops","activities","bookings","decisions","transport_legs","trip_assets","trip_expenses","trip_reminders"];
+  const [results,members,invites]=await Promise.all([
+    Promise.all(tables.map(name=>state.client.from(name).select("*").eq("trip_id",id))),
+    owner?state.client.rpc("trip_member_directory",{p_trip_id:id}):state.client.from("trip_members").select("*").eq("trip_id",id),
+    owner?state.client.from("trip_invitations").select("*").eq("trip_id",id).order("created_at",{ascending:false}):Promise.resolve({data:[]})
+  ]);
   if(current!==state.refreshVersion||id!==state.tripId)return;
-  for(const result of results)if(result.error)throw result.error;
-  const loadedData=Object.fromEntries(["tasks","trip_stops","activities","bookings","decisions","transport_legs","trip_assets","trip_expenses","trip_reminders"].map((key,i)=>[key,results[i].data||[]]));
-  state.members=results[8].data||[];
+  for(const result of [...results,members,invites])if(result.error)throw result.error;
+  state.data=Object.fromEntries(tables.map((key,i)=>[key,results[i].data||[]]));
+  state.members=(members.data||[]).filter(m=>typeof m.user_id==="string");
   state.member=state.members.find(m=>m.user_id===state.user.id);
-  state.data=loadedData;
-  state.invites=isOwner()?results[9].data||[]:[];
+  state.invites=invites.data||[];
   localStorage.setItem("trip-planner-last-trip",id);
   subscribe(id);
   render();
@@ -280,7 +282,7 @@ function closePrivateDialogs(){state.walletSearch="";state.walletFilter="all";st
 function renderPrivacySettings(){
   if(!isOwner()||state.preview)return '';
   const types={tasks:"task",trip_stops:"stop",activities:"activity",bookings:"booking",decisions:"decision",transport_legs:"leg",trip_assets:"asset",trip_expenses:"expense",trip_reminders:"reminder"};
-  return '<div class="panel settings-section"><h2>Privacy & access</h2><p>Shared items are visible to trip members. Private items are visible to you and members you select. Linked items inherit their parent’s restrictions. Trip overview notes are shared; put confidential notes in a Private decision.</p><button class="button button-primary" data-action="preview-shared">Preview shared member view</button> <button class="button" data-action="private-note">+ Private note</button><details class="privacy-list"><summary>Manage item privacy</summary>'+Object.entries(types).map(([table,type])=>'<h3>'+esc(table.replaceAll('_',' '))+'</h3>'+(state.data[table]||[]).map(v=>'<div class="task-row"><div class="task-body">'+esc(v.title||v.subject||v.location||[v.departure_name,v.arrival_name].filter(Boolean).join(' → '))+privacyBadge(v)+'<small> '+esc(v.visibility||'shared')+'</small></div><button class="button button-small" data-action="edit-'+type+'" data-id="'+esc(v.id)+'">Edit</button></div>').join('')).join('')+'</details><h3>Current members</h3>'+state.members.filter(m=>m.user_id!==state.user?.id).map(m=>'<div class="task-row"><div class="task-body">Member '+esc(m.email||m.user_id.slice(0,8))+' · '+esc(m.role)+'</div><button class="button button-small" data-action="member-role" data-id="'+esc(m.user_id)+'">'+(m.role==='viewer'?'Allow editing':'Make read only')+'</button><button class="button button-small" data-action="member-remove" data-id="'+esc(m.user_id)+'">Remove</button></div>').join('')+'</div>';
+  return '<div class="panel settings-section"><h2>Privacy & access</h2><p>Shared items are visible to trip members. Private items are visible to you and members you select. Linked items inherit their parent’s restrictions. Trip overview notes are shared; put confidential notes in a Private decision.</p><button class="button button-primary" data-action="preview-shared">Preview shared member view</button> <button class="button" data-action="private-note">+ Private note</button><details class="privacy-list"><summary>Manage item privacy</summary>'+Object.entries(types).map(([table,type])=>'<h3>'+esc(table.replaceAll('_',' '))+'</h3>'+(state.data[table]||[]).map(v=>'<div class="task-row"><div class="task-body">'+esc(v.title||v.subject||v.location||[v.departure_name,v.arrival_name].filter(Boolean).join(' → '))+privacyBadge(v)+'<small> '+esc(v.visibility||'shared')+'</small></div><button class="button button-small" data-action="edit-'+type+'" data-id="'+esc(v.id)+'">Edit</button></div>').join('')).join('')+'</details><h3>Current members</h3>'+state.members.filter(m=>m.user_id!==state.user?.id).map(m=>'<div class="task-row"><div class="task-body">Member '+esc(m.email||String(m.user_id||"").slice(0,8))+' · '+esc(m.role)+'</div><button class="button button-small" data-action="member-role" data-id="'+esc(m.user_id)+'">'+(m.role==='viewer'?'Allow editing':'Make read only')+'</button><button class="button button-small" data-action="member-remove" data-id="'+esc(m.user_id)+'">Remove</button></div>').join('')+'</div>';
 }
 async function manageMember(action,id){
   if(!isOwner()||state.preview)return;
@@ -327,7 +329,7 @@ function openEditor(type,id,prefill={}){
     $("#editor-fields").insertAdjacentHTML("beforeend",'<div class="field full reminder-image-field"><label for="reminder-image-file">Photo (optional)</label>'+(current?'<img class="reminder-editor-preview" src="'+esc(current)+'" alt="Current saved image">':'')+'<input id="reminder-image-file" name="reminder_image_file" type="file" accept="image/*"><small>Choose from Photos or take a picture. It will be resized before it is saved.</small>'+(current?'<label class="reminder-remove-image"><input type="checkbox" name="remove_reminder_image"> Remove current photo</label>':'')+'</div>');
   }
   if(isOwner()&&FIELDS[type]?.some(f=>f.name==="visibility")){
-    $("#editor-fields").insertAdjacentHTML("beforeend",'<fieldset class="field full"><legend>Private access (optional)</legend><p class="hint">The owner always has access. Selected people also need access to any linked private parent. Shared items are visible to every member.</p>'+state.members.filter(m=>m.user_id!==state.user?.id).map(m=>'<label><input type="checkbox" name="private_user_ids" value="'+esc(m.user_id)+'" '+(v?.private_user_ids?.includes(m.user_id)?'checked':'')+'> Member '+esc(m.email||m.user_id.slice(0,8))+' · '+esc(m.role)+'</label>').join('')+'</fieldset>');
+    $("#editor-fields").insertAdjacentHTML("beforeend",'<fieldset class="field full"><legend>Private access (optional)</legend><p class="hint">The owner always has access. Selected people also need access to any linked private parent. Shared items are visible to every member.</p>'+state.members.filter(m=>m.user_id!==state.user?.id).map(m=>'<label><input type="checkbox" name="private_user_ids" value="'+esc(m.user_id)+'" '+(v?.private_user_ids?.includes(m.user_id)?'checked':'')+'> Member '+esc(m.email||String(m.user_id||"").slice(0,8))+' · '+esc(m.role)+'</label>').join('')+'</fieldset>');
   }
   if(type==="expense"){
     const names=[...new Set((state.data.trip_expenses||[]).flatMap(e=>[e.paid_by,...(e.splits||[]).map(s=>s.person)]))];
