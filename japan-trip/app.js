@@ -1,5 +1,6 @@
-import { costEntries, renderCosts, splitRow, validateExpense, equalShares, percentShare } from "./costs.js?v=4";
-import { navigationIcon, buildTripView, renderPlan as renderUnifiedPlan, renderWallet, renderItemDetail } from "./trip-view.js?v=3";
+import { renderNotes, noteLines } from "./notes.js?v=1";
+import { costEntries, renderCosts, splitRow, validateExpense, equalShares, percentShare } from "./costs.js?v=5";
+import { navigationIcon, buildTripView, renderPlan as renderUnifiedPlan, renderWallet, renderItemDetail } from "./trip-view.js?v=4";
 import { sharedData } from "./privacy-ui.js?v=1";
 /* Trip Planner v1 — plain browser JavaScript; no private trip data in source control. */
 import { buildItineraryExportRows, makeItineraryPng } from "./itinerary-export.js?v=2";
@@ -220,7 +221,7 @@ function dayStop(date){
   return state.data.trip_stops.find(s=>s.status!=="cancelled"&&date>=s.starts_on&&date<s.ends_on)||null;
 }
 function taskRow(v,isOverview=false){
-  return '<div class="task-row '+(isOverview?'home-task':'')+'"><input class="task-check" type="checkbox" data-task-check="'+esc(v.id)+'" aria-label="Complete '+esc(v.title)+'" '+(v.status==="done"?"checked ":"")+(canEdit()?"":"disabled ")+'><div class="task-body"><span class="task-title '+(v.status==="done"?"complete":"")+'">'+esc(v.title)+privacyBadge(v)+'</span><div class="task-meta"><span>'+esc(v.category||"General")+'</span>'+pill(v.priority||3,"priority")+(v.due_date?'<span>Due '+esc(day(v.due_date))+'</span>':"")+(v.status==="blocked"?pill("blocked"):"")+'</div>'+(v.notes?'<details class="task-notes"><summary>Details</summary><p>'+esc(v.notes)+'</p></details>':"")+'</div>'+(canEdit()?'<div class="row-actions"><button class="icon-button" data-action="edit-task" data-id="'+esc(v.id)+'" aria-label="Edit task">✎</button></div>':"")+'</div>';
+  return '<div class="task-row '+(isOverview?'home-task':'')+'"><input class="task-check" type="checkbox" data-task-check="'+esc(v.id)+'" aria-label="Complete '+esc(v.title)+'" '+(v.status==="done"?"checked ":"")+(canEdit()?"":"disabled ")+'><div class="task-body"><span class="task-title '+(v.status==="done"?"complete":"")+'">'+esc(v.title)+privacyBadge(v)+'</span><div class="task-meta"><span>'+esc(v.category||"General")+'</span>'+pill(v.priority||3,"priority")+(v.due_date?'<span>Due '+esc(day(v.due_date))+'</span>':"")+(v.status==="blocked"?pill("blocked"):"")+'</div>'+(v.notes?'<details class="task-notes"><summary>Details</summary>'+renderNotes(v.notes)+'</details>':"")+'</div>'+(canEdit()?'<div class="row-actions"><button class="icon-button" data-action="edit-task" data-id="'+esc(v.id)+'" aria-label="Edit task">✎</button></div>':"")+'</div>';
 }
 function renderTasks(){
   const cats=[...new Set(state.data.tasks.map(t=>t.category||"General"))].sort();
@@ -244,11 +245,11 @@ function renderExplore(data,editable=false){
  const rows=(data.trip_reminders||[]).filter(isExplore).sort((a,b)=>(a.sort_order||0)-(b.sort_order||0));
  const regions=[...new Set(rows.map(v=>v.category))];
  return '<div class="section-head"><div><h2>Explore</h2><p>Flexible mornings, afternoons and days. Pick what suits you; no dates are committed. Prices are indicative and opening times may change.</p></div>'+(editable?'<button class="button button-small" data-action="new-explore">+ Idea</button>':'')+'</div>'+
- (regions.length?regions.map(region=>'<section class="stack"><h2>'+esc(region.slice(8).trim())+'</h2>'+rows.filter(v=>v.category===region).map(v=>{
- const lines=String(v.notes||"").split("\n").filter(Boolean),duration=lines.shift()||"",links=[],items=[];
+ (regions.length?regions.map(region=>'<details class="explore-region" '+(regions.length===1?'open':'')+'><summary><strong>'+esc(region.slice(8).trim())+'</strong><span class="pill">'+rows.filter(v=>v.category===region).length+' ideas</span></summary><div class="stack">'+rows.filter(v=>v.category===region).map(v=>{
+ const lines=noteLines(v.notes).filter(line=>line.trim()),duration=lines.shift()||"",links=[],items=[];
  for(const line of lines){const m=line.match(/^(.+?) \| (https?:\/\/\S+)$/);if(m)links.push(exploreLink(m[2],m[1]));else items.push(line);}
- return '<details class="panel" style="margin-bottom:8px"><summary style="cursor:pointer"><strong>'+esc(v.title)+'</strong> <span class="pill">'+esc(duration)+'</span></summary><ul style="padding-left:20px;line-height:1.6">'+items.map(t=>'<li>'+esc(t)+'</li>').join("")+'</ul><div class="saved-card-actions" style="flex-wrap:wrap;gap:8px">'+exploreLink(v.link_url,"Map")+links.join("")+(editable?'<button class="button button-small" data-action="edit-reminder" data-id="'+esc(v.id)+'">Edit</button><button class="button button-small" data-action="plan-explore" data-id="'+esc(v.id)+'">Add to plan</button>':'')+'</div></details>';
- }).join("")+'</section>').join(""):'<p>No activity ideas saved yet.</p>');
+ return '<details class="panel" style="margin-bottom:8px"><summary style="cursor:pointer"><strong>'+esc(v.title)+'</strong> <span class="pill">'+esc(duration)+'</span></summary>'+renderNotes(items.join("\n"),{list:true})+'<div class="saved-card-actions" style="flex-wrap:wrap;gap:8px">'+exploreLink(v.link_url,"Map")+links.join("")+(editable?'<button class="button button-small" data-action="edit-reminder" data-id="'+esc(v.id)+'">Edit</button><button class="button button-small" data-action="plan-explore" data-id="'+esc(v.id)+'">Add to plan</button>':'')+'</div></details>';
+ }).join("")+'</div></details>').join(""):'<p>No activity ideas saved yet.</p>');
 }
 
 function renderMore(){
@@ -269,12 +270,12 @@ function renderSaved(){
 function reminderCard(v){
   const image=v.image_data_url?'<button class="saved-image-button" data-action="open-reminder-image" data-id="'+esc(v.id)+'" aria-label="Open image for '+esc(v.title)+'"><img class="saved-image" src="'+esc(v.image_data_url)+'" alt="'+esc(v.title)+'"></button>':'';
   const website=v.link_url?link(v.link_url,"Open link"):"";
-  return '<article class="panel saved-card '+(v.status==="done"?"is-done":"")+'">'+image+'<div class="saved-card-body"><div class="saved-card-top"><span class="pill">'+esc(v.category||"General")+'</span>'+privacyBadge(v)+'</div><h3>'+esc(v.title)+'</h3>'+(v.notes?'<p>'+esc(v.notes)+'</p>':'')+'<div class="saved-card-actions">'+website+(canEdit()?'<button class="button button-small" data-action="toggle-reminder" data-id="'+esc(v.id)+'">'+(v.status==="done"?"Put back":"Found / done")+'</button><button class="icon-button" data-action="edit-reminder" data-id="'+esc(v.id)+'" aria-label="Edit saved item">✎</button>':"")+'</div></div></article>';
+  return '<article class="panel saved-card '+(v.status==="done"?"is-done":"")+'">'+image+'<div class="saved-card-body"><div class="saved-card-top"><span class="pill">'+esc(v.category||"General")+'</span>'+privacyBadge(v)+'</div><h3>'+esc(v.title)+'</h3>'+(v.notes?renderNotes(v.notes):'')+'<div class="saved-card-actions">'+website+(canEdit()?'<button class="button button-small" data-action="toggle-reminder" data-id="'+esc(v.id)+'">'+(v.status==="done"?"Put back":"Found / done")+'</button><button class="icon-button" data-action="edit-reminder" data-id="'+esc(v.id)+'" aria-label="Edit saved item">✎</button>':"")+'</div></div></article>';
 }
 
 function renderDecisions(){
   const ordered=[...state.data.decisions].sort((a,b)=>({open:0,confirmed:1,dropped:2}[a.status]||0)-({open:0,confirmed:1,dropped:2}[b.status]||0));
-  return '<div class="section-head"><div><h2>Decisions log</h2><p>The agreed plan and what you ruled out.</p></div>'+(canEdit()?'<button class="button button-primary button-small" data-action="new-decision">+ Decision</button>':"")+'</div><div class="stack">'+(ordered.length?ordered.map(v=>'<div class="panel decision-card"><div class="panel-head"><h3>'+esc(v.subject)+privacyBadge(v)+'</h3>'+pill(v.status||"open","decision")+'</div><p>'+esc(v.outcome)+'</p>'+(v.notes?'<p class="muted">'+esc(v.notes)+'</p>':"")+(canEdit()?'<div><button class="button button-small" data-action="edit-decision" data-id="'+esc(v.id)+'">Edit</button></div>':"")+'</div>').join(""):emptySmall("No decisions recorded","Log a decision when plans change.",canEdit()?"new-decision":"",canEdit()?"Add decision":""))+'</div>';
+  return '<div class="section-head"><div><h2>Decisions log</h2><p>The agreed plan and what you ruled out.</p></div>'+(canEdit()?'<button class="button button-primary button-small" data-action="new-decision">+ Decision</button>':"")+'</div><div class="stack">'+(ordered.length?ordered.map(v=>'<div class="panel decision-card"><div class="panel-head"><h3>'+esc(v.subject)+privacyBadge(v)+'</h3>'+pill(v.status||"open","decision")+'</div>'+renderNotes(v.outcome)+(v.notes?renderNotes(v.notes):"")+(canEdit()?'<div><button class="button button-small" data-action="edit-decision" data-id="'+esc(v.id)+'">Edit</button></div>':"")+'</div>').join(""):emptySmall("No decisions recorded","Log a decision when plans change.",canEdit()?"new-decision":"",canEdit()?"Add decision":""))+'</div>';
 }
 function sharedOnlyData(){return sharedData(state.data);}
 function privacyBadge(v){return v.visibility==="private"?'<span class="pill private-badge">🔒 Private</span>':'';}
