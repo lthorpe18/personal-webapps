@@ -1,4 +1,4 @@
-import { categories as packingCategories, people as packingPeople, isPacking, ordinaryTasks, packingTasks, renderPacking, parsePacking, packingKey, newPackingUI, packingAction } from "./packing.js?v=3";
+import { categories as packingCategories, people as packingPeople, bags as packingBags, isPacking, ordinaryTasks, packingTasks, renderPacking, parsePacking, packingKey, newPackingUI, packingAction } from "./packing.js?v=4";
 import { renderNotes, noteLines } from "./notes.js?v=1";
 import { costEntries, renderCosts, splitRow, validateExpense, equalShares, percentShare } from "./costs.js?v=5";
 import { navigationIcon, buildTripView, renderPlan as renderUnifiedPlan, renderWallet, renderItemDetail } from "./trip-view.js?v=4";
@@ -79,7 +79,7 @@ function demoFixture(){
 }
 async function init(){
   if("serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost")){
-    navigator.serviceWorker.register("./sw.js?v=27",{updateViaCache:"none"}).catch(()=>{});
+    navigator.serviceWorker.register("./sw.js?v=28",{updateViaCache:"none"}).catch(()=>{});
   }
   if(state.demo){const v=demoFixture();state.trips=[v.t];state.tripId=v.t.id;state.data=v.d;render();return;}
   if(!(config.url && config.publishableKey)){
@@ -328,7 +328,7 @@ function openEditor(type,id,prefill={}){
   const listingOnStay=!!stay?.stop?.listing_url;
   const packing=type==="task"&&isPacking(v);
   let fields=FIELDS[type]?.filter(f=>(f.name!=="visibility"||isOwner())&&(f.name!=="listing_url"||!(type==="stop"&&stay?.booking&&!listingOnStay)&&!(type==="booking"&&listingOnStay)));if(!fields)return;
-  if(packing){const p=parsePacking(v.category);v={...v,packing_person:p.person,packing_category:p.category};const people=[...new Set([...packingPeople,...packingTasks(state.data.tasks).map(t=>parsePacking(t.category).person),p.person])];fields=fields.filter(f=>!["priority","due_date","category"].includes(f.name)).map(f=>f.name==="title"?{...f,label:"Packing item (include quantity if useful)"}:f.name==="status"?{...f,options:[["todo","Not packed"],["done","Packed"]]}:f);fields.splice(1,0,FIELD("packing_person","Person","text",{required:true,full:true}),FIELD("packing_category","Section","select",{options:[...new Set([...packingCategories,p.category])].map(c=>[c,c]),required:true,full:true}));}
+  if(packing){const p=parsePacking(v.category);v={...v,packing_person:p.person,packing_category:p.category,packing_bag:p.bag};const people=[...new Set([...packingPeople,...packingTasks(state.data.tasks).map(t=>parsePacking(t.category).person),p.person])];fields=fields.filter(f=>!["priority","due_date","category"].includes(f.name)).map(f=>f.name==="title"?{...f,label:"Packing item (include quantity if useful)"}:f.name==="status"?{...f,options:[["todo","Not packed"],["done","Packed"]]}:f);fields.splice(1,0,FIELD("packing_person","Person","text",{required:true,full:true}),FIELD("packing_category","Section","select",{options:[...new Set([...packingCategories,p.category])].map(c=>[c,c]),required:true,full:true}),FIELD("packing_bag","Outbound bag","select",{options:packingBags.map(b=>[b[0],b[1]+" — "+b[2]]),required:true,full:true}));}
   const titles={trip:"Trip",task:"Task",stop:"Stay",activity:"Activity or journey",booking:"Booking",decision:"Decision",invite:"Invitation",leg:"Journey",asset:"Attachment",expense:"Cost",reminder:"Saved item"};
   $("#editor-title").textContent=(id||virtual?"Edit ":"Add ")+(packing?"packing item":titles[type]);
   $("#editor-form").dataset.type=type;$("#editor-form").dataset.id=id||"";
@@ -404,7 +404,7 @@ async function saveEditor(event){
   // The submit listener is delegated from document: currentTarget is document, target is the form.
   const form=event.target,type=form.dataset.type,id=form.dataset.id;
   const fd=new FormData(form),data=Object.fromEntries(fd.entries());
-  if(type==="task"&&data.packing_person!==undefined){data.category=packingKey(data.packing_person,data.packing_category);delete data.packing_person;delete data.packing_category;}
+  if(type==="task"&&data.packing_person!==undefined){data.category=packingKey(data.packing_person,data.packing_category,data.packing_bag);delete data.packing_person;delete data.packing_category;delete data.packing_bag;}
   const reminderFile=type==="reminder"?fd.get("reminder_image_file"):null;
   const removeReminderImage=type==="reminder"&&fd.get("remove_reminder_image")==="on";
   delete data.reminder_image_file;delete data.remove_reminder_image;
@@ -543,7 +543,7 @@ function attachEvents(){
     }
     if(name==="settle-expense")return settleExpense(id,action.dataset.part);
     if(packingAction(state.packingUI??=newPackingUI(),name,action,state.data.tasks)){render();return;}
-    if(name==="new-packing")return openEditor("task",null,{category:packingKey(action.dataset.person||"Shared",action.dataset.category||"Other"),status:"todo",priority:3});
+    if(name==="new-packing")return openEditor("task",null,{category:packingKey(action.dataset.person||"Shared",action.dataset.category||"Other",action.dataset.bag||"unassigned"),status:"todo",priority:3});
     if(name==="toggle-reminder")return toggleReminder(id);
     if(name==="open-reminder-image")return openReminderImage(id);
     if(name==="close-detail")return closeItemDetail();

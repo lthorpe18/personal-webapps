@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import {newPackingUI,packingAction,packingKey,parsePacking,renderPacking,ordinaryTasks} from './packing.js';
 const t=(id,person,category,title,status='todo')=>({id,category:packingKey(person,category),title,status});
 const tasks=[t('a','Dad','Clothing','Socks'),t('b','Mum','Clothing','Socks','done'),t('c','B','Clothing','Socks'),t('d','Shared','Other','Adapters'),{id:'x',category:'Flights'}];
-assert.deepEqual(parsePacking('Packing: Dad | Clothing'),{person:'Dad',category:'Clothing'});
-assert.deepEqual(parsePacking('Packing: Other'),{person:'Shared',category:'Other'});
+assert.deepEqual(parsePacking('Packing: Dad | Clothing'),{person:'Dad',category:'Clothing',bag:'unassigned'});
+assert.deepEqual(parsePacking('Packing: Other'),{person:'Shared',category:'Other',bag:'unassigned'});
 assert.equal(ordinaryTasks(tasks).length,1);
 const ui=newPackingUI();
 let h=renderPacking(tasks,{ui,canEdit:true});assert.match(h,/1 \/ 4/);assert.doesNotMatch(h,/data-task-check=/);
@@ -20,3 +20,11 @@ assert.match(h,/<table class="pack-table"/);assert.match(h,/>Dad<\/th>/);assert.
 assert.match(h,/data-task-check="a"/);assert.match(h,/data-task-check="b"[^>]*checked/);
 packingAction(matrixUI,'packing-edit-mode',{},tasks);h=renderPacking(tasks,{ui:matrixUI,canEdit:true});assert.match(h,/data-action="edit-task" data-id="a"/);assert.doesNotMatch(h,/data-task-check=/);
 packingAction(matrixUI,'packing-edit-mode',{},tasks);matrixUI.hidePacked=true;h=renderPacking(tasks,{ui:matrixUI,canEdit:true});assert.doesNotMatch(h,/data-task-check="b"/);assert.match(h,/>Mum<\/th>/);
+
+const bagTasks=[{...t('x1','Dad','Clothing','Socks'),category:packingKey('Dad','Clothing','dad-cabin')},{...t('x2','Mum','Electronics','Phone','done'),category:packingKey('Mum','Electronics','mum-backpack')},{...t('x3','Dad','Heathrow overnight','Pyjamas'),category:packingKey('Dad','Heathrow overnight','overnight')}];
+assert.deepEqual(parsePacking(bagTasks[0].category),{person:'Dad',category:'Clothing',bag:'dad-cabin'});
+const bagUI=newPackingUI();h=renderPacking(bagTasks,{ui:bagUI,canEdit:true});
+assert.match(h,/By bag/);assert.match(h,/Heathrow overnight bag/);assert.match(h,/1 \/ 2/);assert.doesNotMatch(h,/data-task-check=/);
+packingAction(bagUI,'packing-expand',{},bagTasks);h=renderPacking(bagTasks,{ui:bagUI,canEdit:true});assert.match(h,/data-task-check="x1"/);assert.match(h,/data-task-check="x2"[^>]*checked/);assert.match(h,/data-task-check="x3"/);
+packingAction(bagUI,'packing-person',{dataset:{person:'Dad'}},bagTasks);packingAction(bagUI,'packing-expand',{},bagTasks);h=renderPacking(bagTasks,{ui:bagUI,canEdit:true});assert.doesNotMatch(h,/data-task-check="x2"/);assert.match(h,/data-task-check="x1"/);
+packingAction(bagUI,'packing-mode',{dataset:{mode:'people'}},bagTasks);packingAction(bagUI,'packing-expand',{},bagTasks);h=renderPacking(bagTasks,{ui:bagUI,canEdit:true});assert.match(h,/data-task-check="x1"/);assert.match(h,/data-task-check="x3"/);
