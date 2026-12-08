@@ -45,6 +45,8 @@ const nights=(from,to)=>from&&to?Math.max(0,Math.round((Date.parse(to+"T00:00:00
 const until=date=>{if(!date)return "—";const n=new Date();const t=Date.UTC(n.getFullYear(),n.getMonth(),n.getDate());return Math.max(0,Math.ceil((Date.parse(date+"T00:00:00Z")-t)/86400000));};
 const uid=()=>crypto.randomUUID();
 const trip=()=>state.trips.find(t=>t.id===state.tripId);
+function rememberPackingRoute(){try{if(!state.demo&&state.user&&state.tripId&&state.tab==='more'&&state.moreTab==='packing'&&!state.preview)sessionStorage.setItem('trip-planner-packing-route',JSON.stringify({user:state.user.id,trip:state.tripId}));else sessionStorage.removeItem('trip-planner-packing-route');}catch{}}
+function restorePackingRoute(){if(state.routeRestored||!state.user||!state.tripId)return;state.routeRestored=true;try{const saved=JSON.parse(sessionStorage.getItem('trip-planner-packing-route')||'null');if(saved?.user===state.user.id&&saved.trip===state.tripId){state.tab='more';state.moreTab='packing';state.packingUI??=newPackingUI();}}catch{}}
 const canEdit=()=>!state.preview && (state.demo || !!(trip() && (trip().created_by===state.user?.id || state.member?.role==="owner" || state.member?.role==="editor")));
 const isOwner=()=>state.demo || !!(trip() && trip().created_by===state.user?.id);
 const item=(type,id)=>type==="trip"?trip():type==="invite"?state.invites.find(v=>v.id===id):type==='expense'&&id?.startsWith('booking:')?costEntries(state.data,{paidBy:state.demo?'Me':(state.user?.user_metadata?.full_name||'Trip owner')}).find(v=>v.id===id):state.data[TABLE[type]].find(v=>v.id===id);
@@ -79,7 +81,7 @@ function demoFixture(){
 }
 async function init(){
   if("serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost")){
-    navigator.serviceWorker.register("./sw.js?v=30",{updateViaCache:"none"}).catch(()=>{});
+    navigator.serviceWorker.register("./sw.js?v=31",{updateViaCache:"none"}).catch(()=>{});
   }
   if(state.demo){const v=demoFixture();state.trips=[v.t];state.tripId=v.t.id;state.data=v.d;render();return;}
   if(!(config.url && config.publishableKey)){
@@ -94,7 +96,7 @@ async function init(){
     if(error)throw error;
     state.user=data.session?.user||null;
     state.client.auth.onAuthStateChange((event,session)=>{
-      if(event==="SIGNED_OUT"){closePrivateDialogs();state.data={tasks:[],trip_stops:[],activities:[],bookings:[],decisions:[],transport_legs:[],trip_assets:[],trip_expenses:[],trip_reminders:[]};state.members=[];state.invites=[];state.preview=false;state.user=null;state.trips=[];state.tripId=null;state.channel&&state.client.removeChannel(state.channel);state.channel=null;render();return;}
+      if(event==="SIGNED_OUT"){try{sessionStorage.removeItem("trip-planner-packing-route");}catch{}state.routeRestored=false;closePrivateDialogs();state.data={tasks:[],trip_stops:[],activities:[],bookings:[],decisions:[],transport_legs:[],trip_assets:[],trip_expenses:[],trip_reminders:[]};state.members=[];state.invites=[];state.preview=false;state.user=null;state.trips=[];state.tripId=null;state.channel&&state.client.removeChannel(state.channel);state.channel=null;render();return;}
       if(session?.user && state.user?.id!==session.user.id){state.user=session.user;setTimeout(()=>loadTrips().catch(fail),0);}
     });
     if(state.user)await loadTrips();
@@ -117,7 +119,7 @@ async function loadTrips(){
   state.trips=data||[];
   const last=localStorage.getItem("trip-planner-last-trip");
   state.tripId=state.trips.some(t=>t.id===state.tripId)?state.tripId:(state.trips.find(t=>t.id===last)?.id||state.trips[0]?.id||null);
-  if(state.tripId)await loadTrip();
+  if(state.tripId){restorePackingRoute();await loadTrip();}
   else{state.member=null;state.data={tasks:[],trip_stops:[],activities:[],bookings:[],decisions:[],transport_legs:[],trip_assets:[],trip_expenses:[],trip_reminders:[]};render();}
 }
 async function loadTrip(){
@@ -164,6 +166,7 @@ function subscribe(id){
 function nav(){return NAV.map(([id,ico,title])=>'<button type="button" class="nav-link '+(state.tab===id?"active":"")+'" data-tab="'+id+'" aria-label="'+title+'" aria-current="'+(state.tab===id?"page":"false")+'"><span class="nav-ico">'+navigationIcon(id)+'</span><span class="nav-label">'+title+"</span></button>").join("");}
 function render(){
   if(!state.demo&&!state.user){renderAuth();return;}
+  rememberPackingRoute();
   const t=trip();
   const names={plan:"Your plan",tasks:"Checklist",wallet:"Travel wallet",costs:"Trip costs",more:"Trip details"};
   const title=t?names[state.tab]:"Your trips";
@@ -375,18 +378,22 @@ function openBagRename(id){
  if(!canEdit()||!trip())return;
  const form=$("#rename-bag-form"),select=$("#rename-bag-select"),names=bagNames(state.data.tasks);
  form.dataset.trip=state.tripId;
+ rememberPackingRoute();
  select.innerHTML=renameableBags.map(b=>'<option value="'+esc(b[0])+'">'+esc(bagLabel(b[0],names))+' · '+esc(b[2])+'</option>').join("");
  select.value=renameableBags.some(b=>b[0]===id)?id:renameableBags[0][0];
  fillBagRename();$("#rename-bag-dialog").showModal();$("#rename-bag-name").focus();$("#rename-bag-name").select();
 }
 async function saveBagRename(event){
- event.preventDefault();const form=event.target,tripId=form.dataset.trip,id=$("#rename-bag-select").value,name=$("#rename-bag-name").value.trim(),errorEl=$("#rename-bag-error"),button=$("#rename-bag-save");
+ event.preventDefault();event.stopPropagation();const form=$("#rename-bag-form"),tripId=form.dataset.trip,id=$("#rename-bag-select").value,name=$("#rename-bag-name").value.trim(),errorEl=$("#rename-bag-error"),button=$("#rename-bag-save");
+ if(button.disabled)return;
+ const packingUI=state.packingUI??newPackingUI();const scrollY=window.scrollY;
+ const keepPacking=()=>{if(state.tripId===tripId&&canEdit()){state.tab="more";state.moreTab="packing";state.packingUI=packingUI;rememberPackingRoute();}};
  if(!canEdit()||tripId!==state.tripId||!renameableBags.some(b=>b[0]===id))return;
  if(!name||name.length>80){errorEl.textContent="Enter a bag name of 1–80 characters.";errorEl.hidden=false;return;}
  const category=bagNameKey(id),existing=state.data.tasks.filter(t=>t.category===category).sort((a,b)=>String(b.updated_at||'').localeCompare(String(a.updated_at||''))||String(b.id).localeCompare(String(a.id)))[0];
  button.disabled=true;errorEl.hidden=true;
  try{
-  if(state.demo){if(existing)existing.title=name;else state.data.tasks.push({id:uid(),category,title:name,status:"done",visibility:"shared"});render();}
+  if(state.demo){if(existing)existing.title=name;else state.data.tasks.push({id:uid(),category,title:name,status:"done",visibility:"shared"});keepPacking();render();}
   else{
    if(existing){
     const result=await state.client.from("tasks").update({title:name}).eq("id",existing.id).eq("trip_id",tripId).select("id").single();if(result.error)throw result.error;
@@ -398,9 +405,9 @@ async function saveBagRename(event){
     const rowId=hex.slice(0,8)+"-"+hex.slice(8,12)+"-"+hex.slice(12,16)+"-"+hex.slice(16,20)+"-"+hex.slice(20);
     const result=await state.client.from("tasks").upsert({id:rowId,trip_id:tripId,category,title:name,status:"done",priority:3,visibility:"shared"},{onConflict:"id"}).select("id").single();if(result.error)throw result.error;
    }
-   if(state.tripId===tripId)await loadTrip();
+   if(state.tripId===tripId){keepPacking();await loadTrip();}
   }
-  if(state.tripId===tripId){$("#rename-bag-dialog").close();toast("Bag renamed");}
+  if(state.tripId===tripId&&canEdit()){keepPacking();render();$("#rename-bag-dialog").close();window.scrollTo({top:scrollY,behavior:"instant"});toast("Bag renamed");}
  }catch(error){errorEl.textContent=error?.message||"Could not save the bag name.";errorEl.hidden=false;}
  finally{button.disabled=false;}
 }
@@ -626,7 +633,6 @@ function attachEvents(){
   document.addEventListener("input",e=>{if(e.target.id==="saved-search"){const pos=e.target.selectionStart;state.savedSearch=e.target.value;render();const input=$("#saved-search");input?.focus();if(input&&pos!=null)input.setSelectionRange(pos,pos);}});
   document.addEventListener("change",e=>{if(e.target.id==="saved-category"){state.savedCategory=e.target.value;render();}});
   document.addEventListener("submit",async e=>{
-    if(e.target.id==="rename-bag-form")return saveBagRename(e);
     if(e.target.id==="editor-form")return saveEditor(e);
     if(e.target.id==="account-password-form"){
       e.preventDefault();
@@ -677,6 +683,8 @@ function attachEvents(){
   });
   $("#item-detail").addEventListener("click",e=>{if(e.target===$("#item-detail"))closeItemDetail();});
   $("#item-detail").addEventListener("cancel",()=>{state.detailKey=null;});
+  $("#rename-bag-form").addEventListener("submit",saveBagRename);
+  $("#rename-bag-save").addEventListener("click",e=>{e.preventDefault();e.stopPropagation();if($("#rename-bag-form").reportValidity())saveBagRename(e);});
   $("#rename-bag-close").addEventListener("click",()=>$("#rename-bag-dialog").close());
   $("#rename-bag-cancel").addEventListener("click",()=>$("#rename-bag-dialog").close());
   $("#rename-bag-reset").addEventListener("click",()=>{$("#rename-bag-name").value=bagLabel($("#rename-bag-select").value);$("#rename-bag-name").focus();});

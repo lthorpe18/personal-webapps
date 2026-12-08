@@ -29,11 +29,11 @@
     </form>
   </dialog>
   <dialog id="rename-bag-dialog" class="editor-dialog" aria-labelledby="rename-bag-title">
-    <form id="rename-bag-form" class="editor-form">
+    <form id="rename-bag-form" class="editor-form" method="dialog">
       <div class="editor-header"><div><p class="eyebrow">PACKING</p><h2 id="rename-bag-title">Rename bag</h2></div><button type="button" class="icon-button" id="rename-bag-close" aria-label="Close">✕</button></div>
       <div class="editor-fields"><div class="field full"><label for="rename-bag-select">Bag</label><select id="rename-bag-select"></select></div><div class="field full"><label for="rename-bag-name">New name</label><input type="text" id="rename-bag-name" maxlength="80" required autocomplete="off"><p class="hint">Your existing items and packing progress stay the same. Names are shared with trip viewers.</p><button type="button" class="button button-small" id="rename-bag-reset">Use original name</button></div></div>
       <p id="rename-bag-error" class="form-error" role="alert" hidden></p>
-      <div class="editor-actions"><button type="button" class="button button-quiet" id="rename-bag-cancel">Cancel</button><button type="submit" class="button button-primary" id="rename-bag-save">Save name</button></div>
+      <div class="editor-actions"><button type="button" class="button button-quiet" id="rename-bag-cancel">Cancel</button><button type="button" class="button button-primary" id="rename-bag-save">Save name</button></div>
     </form>
   </dialog>
   <dialog id="itinerary-share-dialog" class="share-dialog" aria-labelledby="itinerary-share-title">
@@ -72,6 +72,6 @@
     </div>
   </dialog>
   <script src="./config.js?v=20261123-1"></script>
-  <script type="module" src="./app.js?v=20261208-7"></script>
+  <script type="module" src="./app.js?v=20261208-8"></script>
 </body>
 </html>
