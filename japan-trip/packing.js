@@ -16,6 +16,7 @@ export const bags=[
  ['f-cabin','F’s wheelie','Cabin','F','Personal'],
  ['hold-winter','Hold 1 · Winter gear','Checked luggage','Shared','Hold'],
  ['hold-christmas','Hold 2 · Christmas & extras','Checked luggage','Shared','Hold'],
+ ['departure','Departure checks','Not a bag · before leaving for the flight','Shared','Checks'],
  ['unassigned','Unassigned','Choose a bag','Shared','Other']
 ];
 export const bagLabel=id=>bags.find(b=>b[0]===id)?.[1]||'Unassigned';
@@ -31,7 +32,7 @@ function groups(rows){return [...new Set(rows.map(t=>t.category))].sort((a,b)=>r
 function modeFor(ui,rows){return ui.mode||(rows.some(t=>t.bag!=='unassigned')?'bags':'people');}
 function sectionKeys(rows,ui){return modeFor(ui,rows)==='bags'?bags.filter(b=>rows.some(t=>t.bag===b[0])).map(b=>b[0]):groups(rows);}
 export function packingAction(ui,action,button,tasks){
- const rows=prepare(tasks);
+ const rows=prepare(tasks);ui.mode??=modeFor(ui,rows);
  if(action==='packing-mode'){ui.mode=button.dataset.mode;ui.expanded=null;return true;}
  if(action==='packing-person'){ui.person=button.dataset.person;ui.expanded=null;return true;}
  if(action==='packing-edit-mode'){ui.editMode=!ui.editMode;return true;}
@@ -77,24 +78,24 @@ function renderBagItems(rows,ui,canEdit,bag){
  }).join('')+'</tbody></table>';
 }
 function renderBagSections(scoped,shown,ui,canEdit,add,force=false){
- const sections=bags.filter(b=>force&&b[0]!=='unassigned'?ui.person==='all'||b[3]===ui.person||scoped.some(t=>t.bag===b[0]):scoped.some(t=>t.bag===b[0]));
+ const sections=bags.filter(b=>force&&!['unassigned','departure'].includes(b[0])?ui.person==='all'||b[3]===ui.person||scoped.some(t=>t.bag===b[0]):scoped.some(t=>t.bag===b[0]));
  let lastGroup='';
  return sections.map(b=>{
  const [id,label,kind,owner,group]=b,all=scoped.filter(t=>t.bag===id),items=shown.filter(t=>t.bag===id);
  if((ui.hidePacked||ui.query.trim())&&!items.length)return '';
  const open=ui.expanded===null?!!ui.query.trim():ui.expanded.includes(id),complete=all.length>0&&done(all)===all.length;
  const groupKey=group==='Personal'?owner:group;
- const heading=groupKey!==lastGroup?'<div class="pack-bag-group">'+esc(group==='Personal'?owner+' · Personal bags':group==='Hotel'?'Before the flight':group==='Hold'?'Shared hold luggage':'Unassigned')+'</div>':'';
+ const heading=groupKey!==lastGroup?'<div class="pack-bag-group">'+esc(group==='Personal'?owner+' · Personal bags':group==='Hotel'?'Before the flight':group==='Hold'?'Shared hold luggage':group==='Checks'?'Before boarding':'Unassigned')+'</div>':'';
  lastGroup=groupKey;
  const desc=id==='overnight'?'<p class="pack-bag-advice">Pack separately for the Heathrow hotel. Transfer travel items to their flight bags the next morning; leave this bag and dirty UK clothes in the car. These are separate hotel-prep checks.</p>':'';
- return heading+'<section class="pack-section '+(id==='overnight'?'pack-overnight':'')+'"><button type="button" class="pack-section-head" data-action="packing-section" data-category="'+esc(id)+'" aria-expanded="'+open+'"><span class="pack-section-title"><strong>'+esc(label)+'</strong><small>'+esc(kind)+' · '+done(all)+'/'+all.length+' packed</small></span><span class="pack-section-meter">'+bar(all)+'</span><span class="pack-chevron">'+(complete?'✓':open?'⌃':'⌄')+'</span></button>'+(open?'<div class="pack-section-body">'+desc+(items.length?renderBagItems(items,ui,canEdit,b):'<p class="pack-bag-advice">No items assigned.</p>')+(canEdit?'<div class="pack-section-add">'+add('+ Add item',id==='overnight'?'Heathrow overnight':'Other',ui.person==='all'?owner:ui.person,id)+'</div>':'')+'</div>':'')+'</section>';
+ return heading+'<section class="pack-section '+(id==='overnight'?'pack-overnight':'')+'"><button type="button" class="pack-section-head" data-action="packing-section" data-category="'+esc(id)+'" aria-expanded="'+open+'"><span class="pack-section-title"><strong>'+esc(label)+'</strong><small>'+esc(kind)+' · '+done(all)+'/'+all.length+' packed</small></span><span class="pack-section-meter">'+bar(all)+'</span><span class="pack-chevron">'+(complete?'✓':open?'⌃':'⌄')+'</span></button>'+(open?'<div class="pack-section-body">'+desc+(items.length?renderBagItems(items,ui,canEdit,b):'<p class="pack-bag-advice">No items assigned.</p>')+(canEdit?'<div class="pack-section-add">'+add('+ Add item',id==='overnight'?'Heathrow overnight':id==='departure'?'Last-minute':'Other',ui.person==='all'?owner:ui.person,id)+'</div>':'')+'</div>':'')+'</section>';
  }).join('');
 }
 export function renderPacking(tasks,{canEdit=false,publicView=false,ui=newPackingUI()}={}){
  const rows=prepare(tasks),mode=modeFor(ui,rows),hasBags=rows.some(t=>t.bag!=='unassigned');
  const available=[...new Set(rows.map(t=>t.person))].sort((a,b)=>rank(people,a)-rank(people,b)||a.localeCompare(b));
  const scoped=rows.filter(t=>ui.person==='all'||t.person===ui.person),shown=visible(rows,ui),cats=groups(shown);
- const flight=scoped.filter(t=>t.bag!=='overnight'),hotel=scoped.filter(t=>t.bag==='overnight');
+ const flight=scoped.filter(t=>!['overnight','departure'].includes(t.bag)),hotel=scoped.filter(t=>t.bag==='overnight'),departure=scoped.filter(t=>t.bag==='departure');
  const add=(label,cat='Other',person=ui.person==='all'?'Shared':ui.person,bag='unassigned')=>canEdit?'<button type="button" class="button button-small" data-action="new-packing" data-category="'+esc(cat)+'" data-person="'+esc(person)+'" data-bag="'+esc(bag)+'">'+esc(label)+'</button>':'';
  const chip=(person,label,subset)=>'<button type="button" class="pack-chip '+(ui.person===person?'active':'')+'" data-action="packing-person" data-person="'+esc(person)+'" aria-pressed="'+(ui.person===person)+'"><span>'+esc(label)+'</span><b>'+done(subset)+'/'+subset.length+'</b>'+bar(subset)+'</button>';
  const modeButton=(id,label)=>'<button type="button" data-action="packing-mode" data-mode="'+id+'" aria-pressed="'+(mode===id)+'" class="'+(mode===id?'active':'')+'">'+label+'</button>';
@@ -104,7 +105,7 @@ export function renderPacking(tasks,{canEdit=false,publicView=false,ui=newPackin
  }).join('');
  return '<div class="packing-view"><div class="pack-heading"><div><h2>Packing list</h2><p>'+(publicView?'Read only · ':'')+(hasBags?'Outbound flight & Heathrow hotel':rows.length+' checks · '+(rows.length-done(rows))+' remaining')+'</p></div>'+add('+ Item')+'</div>'+
  '<div class="pack-mode-tabs" role="group" aria-label="Packing view">'+modeButton('bags','By bag')+modeButton('people','By person')+'</div>'+
- '<div class="pack-dashboard"><div class="pack-total"><div><strong>'+pct(hasBags?flight:scoped)+'%</strong><span>'+esc(ui.person==='all'?'Family':ui.person)+(hasBags?' · flight packed':' packed')+'</span></div><div class="pack-total-right"><b>'+done(hasBags?flight:scoped)+' / '+(hasBags?flight:scoped).length+'</b><span>'+((hasBags?flight:scoped).length-done(hasBags?flight:scoped))+' left</span></div></div>'+bar(hasBags?flight:scoped)+(hotel.length?'<div class="pack-hotel-summary">Heathrow hotel <b>'+done(hotel)+'/'+hotel.length+'</b><span>Separate preparation</span></div>':'')+'<div class="pack-chips">'+chip('all','Everyone',rows)+available.map(p=>chip(p,p,rows.filter(t=>t.person===p))).join('')+'</div></div>'+
+ '<div class="pack-dashboard"><div class="pack-total"><div><strong>'+pct(hasBags?flight:scoped)+'%</strong><span>'+esc(ui.person==='all'?'Family':ui.person)+(hasBags?' · flight packed':' packed')+'</span></div><div class="pack-total-right"><b>'+done(hasBags?flight:scoped)+' / '+(hasBags?flight:scoped).length+'</b><span>'+((hasBags?flight:scoped).length-done(hasBags?flight:scoped))+' left</span></div></div>'+bar(hasBags?flight:scoped)+(hotel.length?'<div class="pack-hotel-summary">Heathrow hotel <b>'+done(hotel)+'/'+hotel.length+'</b><span>Separate preparation</span></div>':'')+(departure.length?'<div class="pack-hotel-summary">Departure checks <b>'+done(departure)+'/'+departure.length+'</b></div>':'')+'<div class="pack-chips">'+chip('all','Everyone',rows)+available.map(p=>chip(p,p,rows.filter(t=>t.person===p))).join('')+'</div></div>'+
  '<div class="pack-controls"><input type="search" id="packing-search" placeholder="Find an item…" aria-label="Search packing list" value="'+esc(ui.query)+'"><button class="button button-small '+(ui.hidePacked?'pack-active':'')+'" data-action="packing-filter" aria-pressed="'+ui.hidePacked+'">'+(ui.hidePacked?'Unpacked only':'All items')+'</button></div>'+
  '<div class="pack-section-tools"><span>'+shown.length+' checks shown</span><div>'+(canEdit?'<button data-action="packing-edit-mode" aria-pressed="'+!!ui.editMode+'">'+(ui.editMode?'Done editing':'Edit items')+'</button>':'')+'<button data-action="packing-expand">Expand all</button><button data-action="packing-collapse">Collapse all</button></div></div>'+
  (body||'<div class="empty"><strong>'+(rows.length?'No matching items':'No packing items yet')+'</strong><p>'+(rows.length?'Change filters or search.':'Add your first item.')+'</p>'+add('Add item')+'</div>')+'</div>';

@@ -28,3 +28,7 @@ assert.match(h,/By bag/);assert.match(h,/Heathrow overnight bag/);assert.match(h
 packingAction(bagUI,'packing-expand',{},bagTasks);h=renderPacking(bagTasks,{ui:bagUI,canEdit:true});assert.match(h,/data-task-check="x1"/);assert.match(h,/data-task-check="x2"[^>]*checked/);assert.match(h,/data-task-check="x3"/);
 packingAction(bagUI,'packing-person',{dataset:{person:'Dad'}},bagTasks);packingAction(bagUI,'packing-expand',{},bagTasks);h=renderPacking(bagTasks,{ui:bagUI,canEdit:true});assert.doesNotMatch(h,/data-task-check="x2"/);assert.match(h,/data-task-check="x1"/);
 packingAction(bagUI,'packing-mode',{dataset:{mode:'people'}},bagTasks);packingAction(bagUI,'packing-expand',{},bagTasks);h=renderPacking(bagTasks,{ui:bagUI,canEdit:true});assert.match(h,/data-task-check="x1"/);assert.match(h,/data-task-check="x3"/);
+
+const withDeparture=[...bagTasks,{...t('x4','Shared','Last-minute','Leave bag in car'),category:packingKey('Shared','Last-minute','departure')}];
+const depUI=newPackingUI();h=renderPacking(withDeparture,{ui:depUI,canEdit:true});assert.match(h,/Departure checks/);assert.match(h,/1 \/ 2/);
+depUI.query='Leave bag';packingAction(depUI,'packing-expand',{},withDeparture);h=renderPacking(withDeparture,{ui:depUI,canEdit:true});assert.match(h,/data-task-check="x4"/);
