@@ -13,3 +13,10 @@ h=renderPacking(tasks,{ui,canEdit:true});assert.match(h,/data-task-check="a"/);a
 packingAction(ui,'packing-collapse',{},tasks);assert.doesNotMatch(renderPacking(tasks,{ui,canEdit:true}),/data-task-check=/);
 ui.query='socks';ui.expanded=null;assert.match(renderPacking(tasks,{ui}),/disabled/);
 console.log('packing tests passed');
+
+const matrixUI=newPackingUI();packingAction(matrixUI,'packing-expand',{},tasks);
+h=renderPacking(tasks,{ui:matrixUI,canEdit:true});
+assert.match(h,/<table class="pack-table"/);assert.match(h,/>Dad<\/th>/);assert.match(h,/>Mum<\/th>/);assert.equal((h.match(/>Socks<\/th>/g)||[]).length,1);
+assert.match(h,/data-task-check="a"/);assert.match(h,/data-task-check="b"[^>]*checked/);
+packingAction(matrixUI,'packing-edit-mode',{},tasks);h=renderPacking(tasks,{ui:matrixUI,canEdit:true});assert.match(h,/data-action="edit-task" data-id="a"/);assert.doesNotMatch(h,/data-task-check=/);
+packingAction(matrixUI,'packing-edit-mode',{},tasks);matrixUI.hidePacked=true;h=renderPacking(tasks,{ui:matrixUI,canEdit:true});assert.doesNotMatch(h,/data-task-check="b"/);assert.match(h,/>Mum<\/th>/);

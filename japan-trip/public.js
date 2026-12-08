@@ -1,4 +1,4 @@
-import {ordinaryTasks,packingTasks,renderPacking,newPackingUI,packingAction} from './packing.js?v=2';
+import {ordinaryTasks,packingTasks,renderPacking,newPackingUI,packingAction} from './packing.js?v=3';
 import {navigationIcon,buildTripView,renderPlan,renderWallet,renderItemDetail} from './trip-view.js?v=3';
 const $=s=>document.querySelector(s),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const config=window.TRIP_PLANNER_CONFIG||{};
