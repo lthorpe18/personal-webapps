@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import {newPackingUI,packingAction,packingKey,parsePacking,renderPacking,ordinaryTasks} from './packing.js';
+const t=(id,person,category,title,status='todo')=>({id,category:packingKey(person,category),title,status});
+const tasks=[t('a','Dad','Clothing','Socks'),t('b','Mum','Clothing','Socks','done'),t('c','B','Clothing','Socks'),t('d','Shared','Other','Adapters'),{id:'x',category:'Flights'}];
+assert.deepEqual(parsePacking('Packing: Dad | Clothing'),{person:'Dad',category:'Clothing'});
+assert.deepEqual(parsePacking('Packing: Other'),{person:'Shared',category:'Other'});
+assert.equal(ordinaryTasks(tasks).length,1);
+const ui=newPackingUI();
+let h=renderPacking(tasks,{ui,canEdit:true});assert.match(h,/1 \/ 4/);assert.doesNotMatch(h,/data-task-check=/);
+packingAction(ui,'packing-expand',{},tasks);h=renderPacking(tasks,{ui,canEdit:true});assert.match(h,/data-task-check="a"/);assert.match(h,/data-task-check="b"[^>]*checked/);
+packingAction(ui,'packing-person',{dataset:{person:'Dad'}},tasks);packingAction(ui,'packing-expand',{},tasks);
+h=renderPacking(tasks,{ui,canEdit:true});assert.match(h,/data-task-check="a"/);assert.doesNotMatch(h,/data-task-check="b"/);
+packingAction(ui,'packing-collapse',{},tasks);assert.doesNotMatch(renderPacking(tasks,{ui,canEdit:true}),/data-task-check=/);
+ui.query='socks';ui.expanded=null;assert.match(renderPacking(tasks,{ui}),/disabled/);
+console.log('packing tests passed');

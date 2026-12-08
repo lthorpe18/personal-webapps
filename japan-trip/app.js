@@ -1,4 +1,4 @@
-import { categories as packingCategories, isPacking, ordinaryTasks, packingTasks, renderPacking } from "./packing.js?v=1";
+import { categories as packingCategories, people as packingPeople, isPacking, ordinaryTasks, packingTasks, renderPacking, parsePacking, packingKey, newPackingUI, packingAction } from "./packing.js?v=2";
 import { renderNotes, noteLines } from "./notes.js?v=1";
 import { costEntries, renderCosts, splitRow, validateExpense, equalShares, percentShare } from "./costs.js?v=5";
 import { navigationIcon, buildTripView, renderPlan as renderUnifiedPlan, renderWallet, renderItemDetail } from "./trip-view.js?v=4";
@@ -79,7 +79,7 @@ function demoFixture(){
 }
 async function init(){
   if("serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost")){
-    navigator.serviceWorker.register("./sw.js?v=25",{updateViaCache:"none"}).catch(()=>{});
+    navigator.serviceWorker.register("./sw.js?v=26",{updateViaCache:"none"}).catch(()=>{});
   }
   if(state.demo){const v=demoFixture();state.trips=[v.t];state.tripId=v.t.id;state.data=v.d;render();return;}
   if(!(config.url && config.publishableKey)){
@@ -267,7 +267,7 @@ function renderExploreResults(data,editable=false){
 function renderMore(){
   if(!trip())state.moreTab="settings";
   const subtabs=[["explore","Explore"],["packing","Packing"],["saved","Saved"],["decisions","Decisions"],["settings","Settings"]];
-  return '<div class="tabs">'+subtabs.map(([id,label])=>'<button class="tab '+(state.moreTab===id?"active":"")+'" data-more="'+id+'">'+label+"</button>").join("")+'</div>'+(state.moreTab==="explore"?renderExplore(state.data,canEdit()):state.moreTab==="packing"?renderPacking(state.data.tasks,{canEdit:canEdit(),hidePacked:!!state.hidePacked}):state.moreTab==="saved"?renderSaved():state.moreTab==="decisions"?renderDecisions():renderSettings());
+  return '<div class="tabs">'+subtabs.map(([id,label])=>'<button class="tab '+(state.moreTab===id?"active":"")+'" data-more="'+id+'">'+label+"</button>").join("")+'</div>'+(state.moreTab==="explore"?renderExplore(state.data,canEdit()):state.moreTab==="packing"?renderPacking(state.data.tasks,{canEdit:canEdit(),ui:state.packingUI??=newPackingUI()}):state.moreTab==="saved"?renderSaved():state.moreTab==="decisions"?renderDecisions():renderSettings());
 }
 
 function renderSaved(){
@@ -291,7 +291,7 @@ function renderDecisions(){
 }
 function sharedOnlyData(){return sharedData(state.data);}
 function privacyBadge(v){return v.visibility==="private"?'<span class="pill private-badge">🔒 Private</span>':'';}
-function closePrivateDialogs(){state.walletSearch="";state.walletFilter="all";state.costFilter="all";state.costOpen=null;state.search="";closeItemDetail();for(const selector of ["#editor","#ticket-dialog","#itinerary-share-dialog","#reminder-image-dialog"]){const el=$(selector);if(el?.open)el.close();}releaseItineraryPreview();activeTicketAssets=[];ticketRenderVersion++;$("#ticket-dialog-image")?.removeAttribute("src");state.ticketIndex=0;}
+function closePrivateDialogs(){state.packingUI=newPackingUI();state.walletSearch="";state.walletFilter="all";state.costFilter="all";state.costOpen=null;state.search="";closeItemDetail();for(const selector of ["#editor","#ticket-dialog","#itinerary-share-dialog","#reminder-image-dialog"]){const el=$(selector);if(el?.open)el.close();}releaseItineraryPreview();activeTicketAssets=[];ticketRenderVersion++;$("#ticket-dialog-image")?.removeAttribute("src");state.ticketIndex=0;}
 function renderPrivacySettings(){
   if(!isOwner()||state.preview)return '';
   const types={tasks:"task",trip_stops:"stop",activities:"activity",bookings:"booking",decisions:"decision",transport_legs:"leg",trip_assets:"asset",trip_expenses:"expense",trip_reminders:"reminder"};
@@ -321,14 +321,14 @@ function openEditor(type,id,prefill={}){
   if(type==="invite"&&!isOwner())return toast("Only the trip owner can invite people.");
   if(type==="trip"&&id&&!isOwner())return toast("Only the trip owner can edit trip details.");
   const virtual=type==='expense'&&id?.startsWith('booking:');
-  const v=id?item(type,id):{...prefill};if(!v)return;if(virtual)id=null;
+  let v=id?item(type,id):{...prefill};if(!v)return;if(virtual)id=null;
   if(type==="expense"&&!id)v.paid_by=state.demo?"Me":(state.user?.user_metadata?.full_name||"Trip owner");
   if(!id&&state.selectedDay){if(type==="activity")v.activity_date=state.selectedDay;if(type==="leg")v.activity_date=state.selectedDay;if(type==="booking")v.start_date=state.selectedDay;if(type==="stop")v.starts_on=state.selectedDay;}
   const stay=!id?null:type==="stop"?buildTripView(trip(),state.data).stays.find(s=>s.stop?.id===id):type==="booking"?buildTripView(trip(),state.data).stays.find(s=>s.booking?.id===id):null;
   const listingOnStay=!!stay?.stop?.listing_url;
   const packing=type==="task"&&isPacking(v);
   let fields=FIELDS[type]?.filter(f=>(f.name!=="visibility"||isOwner())&&(f.name!=="listing_url"||!(type==="stop"&&stay?.booking&&!listingOnStay)&&!(type==="booking"&&listingOnStay)));if(!fields)return;
-  if(packing)fields=fields.filter(f=>!["priority","due_date"].includes(f.name)).map(f=>f.name==="category"?{...f,label:"Category",type:"select",options:[...new Set([...packingCategories,v.category.slice(9)])].map(c=>["Packing: "+c,c])}:f.name==="title"?{...f,label:"Packing item (include quantity if useful)"}:f.name==="status"?{...f,options:[["todo","Not packed"],["done","Packed"]]}:f);
+  if(packing){const p=parsePacking(v.category);v={...v,packing_person:p.person,packing_category:p.category};const people=[...new Set([...packingPeople,...packingTasks(state.data.tasks).map(t=>parsePacking(t.category).person),p.person])];fields=fields.filter(f=>!["priority","due_date","category"].includes(f.name)).map(f=>f.name==="title"?{...f,label:"Packing item (include quantity if useful)"}:f.name==="status"?{...f,options:[["todo","Not packed"],["done","Packed"]]}:f);fields.splice(1,0,FIELD("packing_person","Person","text",{required:true,full:true}),FIELD("packing_category","Section","select",{options:[...new Set([...packingCategories,p.category])].map(c=>[c,c]),required:true,full:true}));}
   const titles={trip:"Trip",task:"Task",stop:"Stay",activity:"Activity or journey",booking:"Booking",decision:"Decision",invite:"Invitation",leg:"Journey",asset:"Attachment",expense:"Cost",reminder:"Saved item"};
   $("#editor-title").textContent=(id||virtual?"Edit ":"Add ")+(packing?"packing item":titles[type]);
   $("#editor-form").dataset.type=type;$("#editor-form").dataset.id=id||"";
@@ -338,6 +338,7 @@ function openEditor(type,id,prefill={}){
     const control=f.type==="textarea"?'<textarea'+attrs+' rows="3">'+esc(value)+'</textarea>':f.type==="select"?'<select'+attrs+'>'+f.options.map(([k,n])=>'<option value="'+esc(k)+'" '+(String(k)===String(value)?"selected":"")+'>'+esc(n)+'</option>').join("")+'</select>':'<input type="'+esc(f.type)+'"'+attrs+' value="'+esc(value)+'">';
     return '<div class="field '+(f.full?"full":"")+'"><label for="field-'+esc(f.name)+'">'+esc(f.label)+'</label>'+control+'</div>';
   }).join("");
+  if(packing){$("#field-packing_person").setAttribute("list","packing-people");$("#editor-fields").insertAdjacentHTML("beforeend",'<datalist id="packing-people">'+[...new Set([...packingPeople,...packingTasks(state.data.tasks).map(t=>parsePacking(t.category).person)])].map(p=>'<option value="'+esc(p)+'">').join("")+'</datalist>');}
   if(stay&&(type==="stop"&&stay.booking&&!listingOnStay||type==="booking"&&listingOnStay))$("#editor-fields").insertAdjacentHTML("beforeend",'<p class="hint full">The listing link is managed on the linked '+(listingOnStay?'stay':'booking')+'.</p>');
   if(type==="reminder"){
     const current=v?.image_data_url||"";
@@ -403,6 +404,7 @@ async function saveEditor(event){
   // The submit listener is delegated from document: currentTarget is document, target is the form.
   const form=event.target,type=form.dataset.type,id=form.dataset.id;
   const fd=new FormData(form),data=Object.fromEntries(fd.entries());
+  if(type==="task"&&data.packing_person!==undefined){data.category=packingKey(data.packing_person,data.packing_category);delete data.packing_person;delete data.packing_category;}
   const reminderFile=type==="reminder"?fd.get("reminder_image_file"):null;
   const removeReminderImage=type==="reminder"&&fd.get("remove_reminder_image")==="on";
   delete data.reminder_image_file;delete data.remove_reminder_image;
@@ -516,7 +518,7 @@ async function importTrip(file){
     throw error;
   }
 }
-function changeTrip(id){state.preview=false;closePrivateDialogs();if(!state.trips.some(t=>t.id===id))return;state.tripId=id;state.tab="plan";state.moreTab="explore";state.exploreSearch="";state.exploreRegion="all";state.selectedDay=null;if(state.demo){state.data={tasks:[],trip_stops:[],activities:[],bookings:[],decisions:[],transport_legs:[],trip_assets:[],trip_expenses:[],trip_reminders:[]};render();}else loadTrip().catch(fail);}
+function changeTrip(id){state.packingUI=newPackingUI();state.preview=false;closePrivateDialogs();if(!state.trips.some(t=>t.id===id))return;state.tripId=id;state.tab="plan";state.moreTab="explore";state.exploreSearch="";state.exploreRegion="all";state.selectedDay=null;if(state.demo){state.data={tasks:[],trip_stops:[],activities:[],bookings:[],decisions:[],transport_legs:[],trip_assets:[],trip_expenses:[],trip_reminders:[]};render();}else loadTrip().catch(fail);}
 async function refresh(){if(state.demo){render();toast("Preview mode — changes are not saved.");return;}try{await loadTrips();toast("Up to date");}catch(error){fail(error);}}
 function attachEvents(){
   document.addEventListener('toggle',e=>{const el=e.target;if(el.id==='cost-summary'){state.costSummaryOpen=el.open;localStorage.setItem('trip-planner-cost-summary-open',el.open?'1':'0');return;}if(!el.matches?.('details[data-cost-id]'))return;if(el.open)state.costOpen=el.dataset.costId;else if(state.costOpen===el.dataset.costId)state.costOpen=null;},true);
@@ -540,8 +542,8 @@ function attachEvents(){
       try{const rows=[...$('#cost-split-rows').querySelectorAll('[data-cost-split]')];if(!rows.length)throw new Error('Add at least one person first.');const share=equalShares($('#field-amount').value,$('#field-currency').value.trim().toUpperCase(),rows.length);for(const row of rows){row.querySelector('[data-split-mode]').value='amount';row.querySelector('[data-split-share]').value=share;}}catch(error){editorError(error.message);}return;
     }
     if(name==="settle-expense")return settleExpense(id,action.dataset.part);
-    if(name==="packing-filter"){state.hidePacked=!state.hidePacked;render();return;}
-    if(name==="new-packing")return openEditor("task",null,{category:"Packing: "+(action.dataset.category||"Other"),status:"todo",priority:3});
+    if(packingAction(state.packingUI??=newPackingUI(),name,action,state.data.tasks)){render();return;}
+    if(name==="new-packing")return openEditor("task",null,{category:packingKey(action.dataset.person||"Shared",action.dataset.category||"Other"),status:"todo",priority:3});
     if(name==="toggle-reminder")return toggleReminder(id);
     if(name==="open-reminder-image")return openReminderImage(id);
     if(name==="close-detail")return closeItemDetail();
@@ -574,6 +576,7 @@ function attachEvents(){
     if(e.target.id==="import-file"){const file=e.target.files?.[0];if(file){try{await importTrip(file);}catch(error){fail(error);}}e.target.value="";}
   });
   document.addEventListener("input",e=>{
+    if(e.target.id==="packing-search"){const pos=e.target.selectionStart;const ui=state.packingUI??=newPackingUI();ui.query=e.target.value;ui.expanded=null;render();const input=$("#packing-search");input?.focus({preventScroll:true});if(input&&pos!=null)input.setSelectionRange(pos,pos);return;}
     if(e.target.id==="wallet-search"){const start=e.target.selectionStart;state.walletSearch=e.target.value;render();const input=$("#wallet-search");input?.focus();if(input&&start!=null)input.setSelectionRange(start,start);return;}
     if(e.target.id==="task-search"){const start=e.target.selectionStart;state.search=e.target.value;render();const input=$("#task-search");input?.focus();if(input&&start!=null)input.setSelectionRange(start,start);}
   });

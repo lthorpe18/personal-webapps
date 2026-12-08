@@ -1,6 +1,6 @@
 /* Static-shell cache only. Private trip data and Supabase requests are NEVER cached. */
-const CACHE = "trip-planner-shell-v25";
-const SHELL = ["./","./index.html","./styles.css?v=20261123-1","./app.js?v=20261208-2","./packing.js?v=1","./costs.js?v=4","./itinerary-export.js?v=2","./privacy-ui.js?v=1","./trip-view.js?v=4","./notes.js?v=1","./plan.css?v=1","./manifest.webmanifest","./icon.svg","./icon-192.png"];
+const CACHE = "trip-planner-shell-v26";
+const SHELL = ["./","./index.html","./styles.css?v=20261207-1","./app.js?v=20261208-3","./packing.js?v=2","./packing.css?v=2","./costs.js?v=5","./itinerary-export.js?v=2","./privacy-ui.js?v=1","./trip-view.js?v=4","./notes.js?v=1","./plan.css?v=1","./manifest.webmanifest","./icon.svg","./icon-192.png"];
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(SHELL)).then(() => self.skipWaiting()));
 });
