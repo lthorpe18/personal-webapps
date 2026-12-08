@@ -1,4 +1,4 @@
-import { categories as packingCategories, people as packingPeople, bags as packingBags, isPacking, ordinaryTasks, packingTasks, renderPacking, parsePacking, packingKey, newPackingUI, packingAction } from "./packing.js?v=5";
+import { categories as packingCategories, people as packingPeople, bags as packingBags, renameableBags, bagNames, bagNameKey, bagLabel, isBagName, isPacking, ordinaryTasks, packingTasks, renderPacking, parsePacking, packingKey, newPackingUI, packingAction } from "./packing.js?v=6";
 import { renderNotes, noteLines } from "./notes.js?v=1";
 import { costEntries, renderCosts, splitRow, validateExpense, equalShares, percentShare } from "./costs.js?v=5";
 import { navigationIcon, buildTripView, renderPlan as renderUnifiedPlan, renderWallet, renderItemDetail } from "./trip-view.js?v=4";
@@ -79,7 +79,7 @@ function demoFixture(){
 }
 async function init(){
   if("serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost")){
-    navigator.serviceWorker.register("./sw.js?v=29",{updateViaCache:"none"}).catch(()=>{});
+    navigator.serviceWorker.register("./sw.js?v=30",{updateViaCache:"none"}).catch(()=>{});
   }
   if(state.demo){const v=demoFixture();state.trips=[v.t];state.tripId=v.t.id;state.data=v.d;render();return;}
   if(!(config.url && config.publishableKey)){
@@ -291,11 +291,11 @@ function renderDecisions(){
 }
 function sharedOnlyData(){return sharedData(state.data);}
 function privacyBadge(v){return v.visibility==="private"?'<span class="pill private-badge">🔒 Private</span>':'';}
-function closePrivateDialogs(){state.packingUI=newPackingUI();state.walletSearch="";state.walletFilter="all";state.costFilter="all";state.costOpen=null;state.search="";closeItemDetail();for(const selector of ["#editor","#ticket-dialog","#itinerary-share-dialog","#reminder-image-dialog"]){const el=$(selector);if(el?.open)el.close();}releaseItineraryPreview();activeTicketAssets=[];ticketRenderVersion++;$("#ticket-dialog-image")?.removeAttribute("src");state.ticketIndex=0;}
+function closePrivateDialogs(){state.packingUI=newPackingUI();state.walletSearch="";state.walletFilter="all";state.costFilter="all";state.costOpen=null;state.search="";closeItemDetail();for(const selector of ["#editor","#ticket-dialog","#itinerary-share-dialog","#reminder-image-dialog","#rename-bag-dialog"]){const el=$(selector);if(el?.open)el.close();}releaseItineraryPreview();activeTicketAssets=[];ticketRenderVersion++;$("#ticket-dialog-image")?.removeAttribute("src");state.ticketIndex=0;}
 function renderPrivacySettings(){
   if(!isOwner()||state.preview)return '';
   const types={tasks:"task",trip_stops:"stop",activities:"activity",bookings:"booking",decisions:"decision",transport_legs:"leg",trip_assets:"asset",trip_expenses:"expense",trip_reminders:"reminder"};
-  return '<div class="panel settings-section"><h2>Privacy & access</h2><p>Shared items are visible to trip members. Private items are visible to you and members you select. Linked items inherit their parent’s restrictions. Trip overview notes are shared; put confidential notes in a Private decision.</p><button class="button button-primary" data-action="preview-shared">Preview shared member view</button> <button class="button" data-action="private-note">+ Private note</button><details class="privacy-list"><summary>Manage item privacy</summary>'+Object.entries(types).map(([table,type])=>'<h3>'+esc(table.replaceAll('_',' '))+'</h3>'+(state.data[table]||[]).map(v=>'<div class="task-row"><div class="task-body">'+esc(v.title||v.subject||v.location||[v.departure_name,v.arrival_name].filter(Boolean).join(' → '))+privacyBadge(v)+'<small> '+esc(v.visibility||'shared')+'</small></div><button class="button button-small" data-action="edit-'+type+'" data-id="'+esc(v.id)+'">Edit</button></div>').join('')).join('')+'</details><h3>Current members</h3>'+state.members.filter(m=>m.user_id!==state.user?.id).map(m=>'<div class="task-row"><div class="task-body">Member '+esc(m.email||String(m.user_id||"").slice(0,8))+' · '+esc(m.role)+'</div><button class="button button-small" data-action="member-role" data-id="'+esc(m.user_id)+'">'+(m.role==='viewer'?'Allow editing':'Make read only')+'</button><button class="button button-small" data-action="member-remove" data-id="'+esc(m.user_id)+'">Remove</button></div>').join('')+'</div>';
+  return '<div class="panel settings-section"><h2>Privacy & access</h2><p>Shared items are visible to trip members. Private items are visible to you and members you select. Linked items inherit their parent’s restrictions. Trip overview notes are shared; put confidential notes in a Private decision.</p><button class="button button-primary" data-action="preview-shared">Preview shared member view</button> <button class="button" data-action="private-note">+ Private note</button><details class="privacy-list"><summary>Manage item privacy</summary>'+Object.entries(types).map(([table,type])=>'<h3>'+esc(table.replaceAll('_',' '))+'</h3>'+(state.data[table]||[]).filter(v=>table!=="tasks"||!isBagName(v)).map(v=>'<div class="task-row"><div class="task-body">'+esc(v.title||v.subject||v.location||[v.departure_name,v.arrival_name].filter(Boolean).join(' → '))+privacyBadge(v)+'<small> '+esc(v.visibility||'shared')+'</small></div><button class="button button-small" data-action="edit-'+type+'" data-id="'+esc(v.id)+'">Edit</button></div>').join('')).join('')+'</details><h3>Current members</h3>'+state.members.filter(m=>m.user_id!==state.user?.id).map(m=>'<div class="task-row"><div class="task-body">Member '+esc(m.email||String(m.user_id||"").slice(0,8))+' · '+esc(m.role)+'</div><button class="button button-small" data-action="member-role" data-id="'+esc(m.user_id)+'">'+(m.role==='viewer'?'Allow editing':'Make read only')+'</button><button class="button button-small" data-action="member-remove" data-id="'+esc(m.user_id)+'">Remove</button></div>').join('')+'</div>';
 }
 async function manageMember(action,id){
   if(!isOwner()||state.preview)return;
@@ -328,7 +328,7 @@ function openEditor(type,id,prefill={}){
   const listingOnStay=!!stay?.stop?.listing_url;
   const packing=type==="task"&&isPacking(v);
   let fields=FIELDS[type]?.filter(f=>(f.name!=="visibility"||isOwner())&&(f.name!=="listing_url"||!(type==="stop"&&stay?.booking&&!listingOnStay)&&!(type==="booking"&&listingOnStay)));if(!fields)return;
-  if(packing){const p=parsePacking(v.category);v={...v,packing_person:p.person,packing_category:p.category,packing_bag:p.bag};const people=[...new Set([...packingPeople,...packingTasks(state.data.tasks).map(t=>parsePacking(t.category).person),p.person])];fields=fields.filter(f=>!["priority","due_date","category"].includes(f.name)).map(f=>f.name==="title"?{...f,label:"Packing item (include quantity if useful)"}:f.name==="status"?{...f,options:[["todo","Not packed"],["done","Packed"]]}:f);fields.splice(1,0,FIELD("packing_person","Person","text",{required:true,full:true}),FIELD("packing_category","Section","select",{options:[...new Set([...packingCategories,p.category])].map(c=>[c,c]),required:true,full:true}),FIELD("packing_bag","Outbound bag","select",{options:packingBags.map(b=>[b[0],b[1]+" — "+b[2]]),required:true,full:true}));}
+  if(packing){const p=parsePacking(v.category);v={...v,packing_person:p.person,packing_category:p.category,packing_bag:p.bag};const people=[...new Set([...packingPeople,...packingTasks(state.data.tasks).map(t=>parsePacking(t.category).person),p.person])];fields=fields.filter(f=>!["priority","due_date","category"].includes(f.name)).map(f=>f.name==="title"?{...f,label:"Packing item (include quantity if useful)"}:f.name==="status"?{...f,options:[["todo","Not packed"],["done","Packed"]]}:f);fields.splice(1,0,FIELD("packing_person","Person","text",{required:true,full:true}),FIELD("packing_category","Section","select",{options:[...new Set([...packingCategories,p.category])].map(c=>[c,c]),required:true,full:true}),FIELD("packing_bag","Outbound bag","select",{options:packingBags.map(b=>[b[0],bagLabel(b[0],bagNames(state.data.tasks))+" — "+b[2]]),required:true,full:true}));}
   const titles={trip:"Trip",task:"Task",stop:"Stay",activity:"Activity or journey",booking:"Booking",decision:"Decision",invite:"Invitation",leg:"Journey",asset:"Attachment",expense:"Cost",reminder:"Saved item"};
   $("#editor-title").textContent=(id||virtual?"Edit ":"Add ")+(packing?"packing item":titles[type]);
   $("#editor-form").dataset.type=type;$("#editor-form").dataset.id=id||"";
@@ -366,6 +366,44 @@ function openEditor(type,id,prefill={}){
   $("#editor-fields").querySelector("input,textarea,select")?.focus();
 }
 function closeEditor(){$("#editor").close();}
+function fillBagRename(){
+ const id=$("#rename-bag-select").value;
+ $("#rename-bag-name").value=bagLabel(id,bagNames(state.data.tasks));
+ $("#rename-bag-error").hidden=true;
+}
+function openBagRename(id){
+ if(!canEdit()||!trip())return;
+ const form=$("#rename-bag-form"),select=$("#rename-bag-select"),names=bagNames(state.data.tasks);
+ form.dataset.trip=state.tripId;
+ select.innerHTML=renameableBags.map(b=>'<option value="'+esc(b[0])+'">'+esc(bagLabel(b[0],names))+' · '+esc(b[2])+'</option>').join("");
+ select.value=renameableBags.some(b=>b[0]===id)?id:renameableBags[0][0];
+ fillBagRename();$("#rename-bag-dialog").showModal();$("#rename-bag-name").focus();$("#rename-bag-name").select();
+}
+async function saveBagRename(event){
+ event.preventDefault();const form=event.target,tripId=form.dataset.trip,id=$("#rename-bag-select").value,name=$("#rename-bag-name").value.trim(),errorEl=$("#rename-bag-error"),button=$("#rename-bag-save");
+ if(!canEdit()||tripId!==state.tripId||!renameableBags.some(b=>b[0]===id))return;
+ if(!name||name.length>80){errorEl.textContent="Enter a bag name of 1–80 characters.";errorEl.hidden=false;return;}
+ const category=bagNameKey(id),existing=state.data.tasks.filter(t=>t.category===category).sort((a,b)=>String(b.updated_at||'').localeCompare(String(a.updated_at||''))||String(b.id).localeCompare(String(a.id)))[0];
+ button.disabled=true;errorEl.hidden=true;
+ try{
+  if(state.demo){if(existing)existing.title=name;else state.data.tasks.push({id:uid(),category,title:name,status:"done",visibility:"shared"});render();}
+  else{
+   if(existing){
+    const result=await state.client.from("tasks").update({title:name}).eq("id",existing.id).eq("trip_id",tripId).select("id").single();if(result.error)throw result.error;
+   }else{
+    // Stable row identity avoids duplicate names when two devices rename an empty setting simultaneously.
+    const bytes=new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(tripId+"|packing-bag-name|"+id))).slice(0,16);
+    bytes[6]=(bytes[6]&15)|80;bytes[8]=(bytes[8]&63)|128;
+    const hex=Array.from(bytes,b=>b.toString(16).padStart(2,"0")).join("");
+    const rowId=hex.slice(0,8)+"-"+hex.slice(8,12)+"-"+hex.slice(12,16)+"-"+hex.slice(16,20)+"-"+hex.slice(20);
+    const result=await state.client.from("tasks").upsert({id:rowId,trip_id:tripId,category,title:name,status:"done",priority:3,visibility:"shared"},{onConflict:"id"}).select("id").single();if(result.error)throw result.error;
+   }
+   if(state.tripId===tripId)await loadTrip();
+  }
+  if(state.tripId===tripId){$("#rename-bag-dialog").close();toast("Bag renamed");}
+ }catch(error){errorEl.textContent=error?.message||"Could not save the bag name.";errorEl.hidden=false;}
+ finally{button.disabled=false;}
+}
 
 async function reminderImageData(file){
   if(!file||!file.size)return "";
@@ -543,6 +581,7 @@ function attachEvents(){
     }
     if(name==="settle-expense")return settleExpense(id,action.dataset.part);
     if(packingAction(state.packingUI??=newPackingUI(),name,action,state.data.tasks)){render();return;}
+    if(name==="rename-bag")return openBagRename(action.dataset.bag);
     if(name==="new-packing")return openEditor("task",null,{category:packingKey(action.dataset.person||"Shared",action.dataset.category||"Other",action.dataset.bag||"unassigned"),status:"todo",priority:3});
     if(name==="toggle-reminder")return toggleReminder(id);
     if(name==="open-reminder-image")return openReminderImage(id);
@@ -571,6 +610,7 @@ function attachEvents(){
     if(name.startsWith("delete-"))return remove(name.slice(7),id);
   });
   document.addEventListener("change",async e=>{
+    if(e.target.id==="rename-bag-select")return fillBagRename();
     if(e.target.matches("[data-task-check]"))return toggleTask(e.target.dataset.taskCheck,e.target.checked);
     if(e.target.matches("[data-filter]")){if(e.target.dataset.filter==="status")state.filter=e.target.value;else state.category=e.target.value;render();return;}
     if(e.target.id==="import-file"){const file=e.target.files?.[0];if(file){try{await importTrip(file);}catch(error){fail(error);}}e.target.value="";}
@@ -586,6 +626,7 @@ function attachEvents(){
   document.addEventListener("input",e=>{if(e.target.id==="saved-search"){const pos=e.target.selectionStart;state.savedSearch=e.target.value;render();const input=$("#saved-search");input?.focus();if(input&&pos!=null)input.setSelectionRange(pos,pos);}});
   document.addEventListener("change",e=>{if(e.target.id==="saved-category"){state.savedCategory=e.target.value;render();}});
   document.addEventListener("submit",async e=>{
+    if(e.target.id==="rename-bag-form")return saveBagRename(e);
     if(e.target.id==="editor-form")return saveEditor(e);
     if(e.target.id==="account-password-form"){
       e.preventDefault();
@@ -636,6 +677,10 @@ function attachEvents(){
   });
   $("#item-detail").addEventListener("click",e=>{if(e.target===$("#item-detail"))closeItemDetail();});
   $("#item-detail").addEventListener("cancel",()=>{state.detailKey=null;});
+  $("#rename-bag-close").addEventListener("click",()=>$("#rename-bag-dialog").close());
+  $("#rename-bag-cancel").addEventListener("click",()=>$("#rename-bag-dialog").close());
+  $("#rename-bag-reset").addEventListener("click",()=>{$("#rename-bag-name").value=bagLabel($("#rename-bag-select").value);$("#rename-bag-name").focus();});
+  $("#rename-bag-dialog").addEventListener("click",e=>{if(e.target===$("#rename-bag-dialog"))$("#rename-bag-dialog").close();});
   $("#editor-close").addEventListener("click",closeEditor);
   $("#editor-cancel").addEventListener("click",closeEditor);
   $("#editor-delete").addEventListener("click",()=>{const form=$("#editor-form");const type=form.dataset.type,id=form.dataset.id;closeEditor();if(id)remove(type,id);});

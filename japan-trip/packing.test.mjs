@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {newPackingUI,packingAction,packingKey,parsePacking,renderPacking,ordinaryTasks} from './packing.js';
+import {newPackingUI,packingAction,packingKey,parsePacking,renderPacking,ordinaryTasks,bagNames,bagLabel,bagNameKey,packingTasks} from './packing.js';
 const t=(id,person,category,title,status='todo')=>({id,category:packingKey(person,category),title,status});
 const tasks=[t('a','Dad','Clothing','Socks'),t('b','Mum','Clothing','Socks','done'),t('c','B','Clothing','Socks'),t('d','Shared','Other','Adapters'),{id:'x',category:'Flights'}];
 assert.deepEqual(parsePacking('Packing: Dad | Clothing'),{person:'Dad',category:'Clothing',bag:'unassigned'});
@@ -32,3 +32,10 @@ packingAction(bagUI,'packing-mode',{dataset:{mode:'people'}},bagTasks);packingAc
 const withDeparture=[...bagTasks,{...t('x4','Shared','Last-minute','Leave bag in car'),category:packingKey('Shared','Last-minute','departure')}];
 const depUI=newPackingUI();h=renderPacking(withDeparture,{ui:depUI,canEdit:true});assert.match(h,/Departure checks/);assert.match(h,/1 \/ 2/);
 depUI.query='Leave bag';packingAction(depUI,'packing-expand',{},withDeparture);h=renderPacking(withDeparture,{ui:depUI,canEdit:true});assert.match(h,/data-task-check="x4"/);
+
+const renamed=[...bagTasks,{id:'cfg',category:bagNameKey('dad-cabin'),title:'Blue duffel',status:'done'}];
+assert.equal(bagLabel('dad-cabin',bagNames(renamed)),'Blue duffel');assert.equal(packingTasks(renamed).length,3);assert.equal(ordinaryTasks(renamed).length,0);
+const renameUI=newPackingUI();h=renderPacking(renamed,{ui:renameUI,canEdit:true});assert.match(h,/Blue duffel/);assert.match(h,/Rename bags/);assert.match(h,/1 \/ 2/);
+renameUI.query='Blue duffel';h=renderPacking(renamed,{ui:renameUI,canEdit:true});assert.match(h,/data-task-check="x1"/);assert.doesNotMatch(h,/data-task-check="x2"/);
+h=renderPacking(renamed,{ui:newPackingUI(),publicView:true});assert.match(h,/Blue duffel/);assert.doesNotMatch(h,/data-action="rename-bag"/);
+const unsafe=[...bagTasks,{id:'cfg',category:bagNameKey('dad-cabin'),title:'<script>test</script>',status:'done'}];assert.doesNotMatch(renderPacking(unsafe,{ui:newPackingUI()}),/<script>/);
