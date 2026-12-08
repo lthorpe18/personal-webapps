@@ -37,7 +37,7 @@ FIELDS.asset=[FIELD("title","Attachment title","text",{required:true,full:true})
 for(const type of ["task","stop","activity","booking","decision","leg","asset","expense","reminder"]){
   FIELDS[type].push(FIELD("visibility","Visibility","select",{options:[["shared","Shared — trip members"],["private","Private — owner and selected members"]],full:true}));
 }
-const state={costSummaryOpen:localStorage.getItem('trip-planner-cost-summary-open')==='1',costCurrency:localStorage.getItem('trip-planner-cost-currency')==='JPY'?'JPY':'GBP',preview:false,members:[],client:null,user:null,trips:[],tripId:null,tab:"plan",moreTab:"explore",filter:"open",category:"all",search:"",savedSearch:"",savedCategory:"all",savedStatus:"active",selectedDay:null,detailKey:null,walletSearch:"",walletFilter:"all",ticketIndex:0,data:{tasks:[],trip_stops:[],activities:[],bookings:[],decisions:[],transport_legs:[],trip_assets:[],trip_expenses:[],trip_reminders:[]},invites:[],member:null,demo:isDemo,busy:false,refreshVersion:0,channel:null};
+const state={costSummaryOpen:localStorage.getItem('trip-planner-cost-summary-open')==='1',costCurrency:localStorage.getItem('trip-planner-cost-currency')==='JPY'?'JPY':'GBP',preview:false,members:[],client:null,user:null,trips:[],tripId:null,tab:"plan",moreTab:"explore",filter:"open",category:"all",search:"",exploreSearch:"",exploreRegion:"all",savedSearch:"",savedCategory:"all",savedStatus:"active",selectedDay:null,detailKey:null,walletSearch:"",walletFilter:"all",ticketIndex:0,data:{tasks:[],trip_stops:[],activities:[],bookings:[],decisions:[],transport_legs:[],trip_assets:[],trip_expenses:[],trip_reminders:[]},invites:[],member:null,demo:isDemo,busy:false,refreshVersion:0,channel:null};
 const day=date => date ? new Date(date+"T12:00:00Z").toLocaleDateString("en-GB",{day:"numeric",month:"short",timeZone:"UTC"}) : "Date TBC";
 const longDay=date => date ? new Date(date+"T12:00:00Z").toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short",year:"numeric",timeZone:"UTC"}) : "Date TBC";
 const nights=(from,to)=>from&&to?Math.max(0,Math.round((Date.parse(to+"T00:00:00Z")-Date.parse(from+"T00:00:00Z"))/86400000)):0;
@@ -241,15 +241,25 @@ function syncItemDetail(){
 }
 function isExplore(v){return String(v.category||"").startsWith("Explore:");}
 function exploreLink(url,label){try{const u=new URL(url);if(!["https:","http:"].includes(u.protocol))return "";return '<a class="button button-small" target="_blank" rel="noopener noreferrer" href="'+esc(u.href)+'">'+esc(label)+' ↗</a>';}catch{return "";}}
+function filterExploreIdeas(rows,query,region){
+  const terms=String(query||"").trim().toLowerCase().split(/\s+/).filter(Boolean);
+  return rows.filter(v=>(region==="all"||v.category===region)&&terms.every(term=>[v.title,v.notes,v.category,v.link_url].filter(Boolean).join(" ").toLowerCase().includes(term)));
+}
+function exploreRows(data){return (data.trip_reminders||[]).filter(isExplore).sort((a,b)=>(a.sort_order||0)-(b.sort_order||0));}
 function renderExplore(data,editable=false){
- const rows=(data.trip_reminders||[]).filter(isExplore).sort((a,b)=>(a.sort_order||0)-(b.sort_order||0));
- const regions=[...new Set(rows.map(v=>v.category))];
+ const all=exploreRows(data),regions=[...new Set(all.map(v=>v.category))];
+ if(state.exploreRegion!=="all"&&!regions.includes(state.exploreRegion))state.exploreRegion="all";
  return '<div class="section-head"><div><h2>Explore</h2><p>Flexible mornings, afternoons and days. Pick what suits you; no dates are committed. Prices are indicative and opening times may change.</p></div>'+(editable?'<button class="button button-small" data-action="new-explore">+ Idea</button>':'')+'</div>'+
- (regions.length?regions.map(region=>'<details class="explore-region" '+(regions.length===1?'open':'')+'><summary><strong>'+esc(region.slice(8).trim())+'</strong><span class="pill">'+rows.filter(v=>v.category===region).length+' ideas</span></summary><div class="stack">'+rows.filter(v=>v.category===region).map(v=>{
+ '<div class="saved-toolbar"><input class="filter-search" id="explore-search" type="search" placeholder="Search ideas (e.g. Ghibli)" value="'+esc(state.exploreSearch)+'" aria-label="Search Explore ideas"><select class="filter-select" id="explore-location" aria-label="Filter Explore by location"><option value="all">All locations</option>'+regions.map(region=>'<option value="'+esc(region)+'" '+(state.exploreRegion===region?'selected':'')+'>'+esc(region.slice(8).trim())+'</option>').join("")+'</select></div><div id="explore-results">'+renderExploreResults(data,editable)+'</div>';
+}
+function renderExploreResults(data,editable=false){
+ const all=exploreRows(data),rows=filterExploreIdeas(all,state.exploreSearch,state.exploreRegion),regions=[...new Set(rows.map(v=>v.category))],searching=!!state.exploreSearch.trim();
+ return '<p class="muted" role="status">'+rows.length+' '+(rows.length===1?'idea':'ideas')+(rows.length!==all.length?' of '+all.length:'')+'</p>'+
+ (regions.length?regions.map(region=>'<details class="explore-region" '+(searching||regions.length===1?'open':'')+'><summary><strong>'+esc(region.slice(8).trim())+'</strong><span class="pill">'+rows.filter(v=>v.category===region).length+' ideas</span></summary><div class="stack">'+rows.filter(v=>v.category===region).map(v=>{
  const lines=noteLines(v.notes).filter(line=>line.trim()),duration=lines.shift()||"",links=[],items=[];
  for(const line of lines){const m=line.match(/^(.+?) \| (https?:\/\/\S+)$/);if(m)links.push(exploreLink(m[2],m[1]));else items.push(line);}
  return '<details class="panel" style="margin-bottom:8px"><summary style="cursor:pointer"><strong>'+esc(v.title)+'</strong> <span class="pill">'+esc(duration)+'</span></summary>'+renderNotes(items.join("\n"),{list:true})+'<div class="saved-card-actions" style="flex-wrap:wrap;gap:8px">'+exploreLink(v.link_url,"Map")+links.join("")+(editable?'<button class="button button-small" data-action="edit-reminder" data-id="'+esc(v.id)+'">Edit</button><button class="button button-small" data-action="plan-explore" data-id="'+esc(v.id)+'">Add to plan</button>':'')+'</div></details>';
- }).join("")+'</div></details>').join(""):'<p>No activity ideas saved yet.</p>');
+ }).join("")+'</div></details>').join(""):(all.length?'<p>No matching ideas. Try another keyword or location.</p>':'<p>No activity ideas saved yet.</p>'));
 }
 
 function renderMore(){
@@ -502,7 +512,7 @@ async function importTrip(file){
     throw error;
   }
 }
-function changeTrip(id){state.preview=false;closePrivateDialogs();if(!state.trips.some(t=>t.id===id))return;state.tripId=id;state.tab="plan";state.moreTab="explore";state.selectedDay=null;if(state.demo){state.data={tasks:[],trip_stops:[],activities:[],bookings:[],decisions:[],transport_legs:[],trip_assets:[],trip_expenses:[],trip_reminders:[]};render();}else loadTrip().catch(fail);}
+function changeTrip(id){state.preview=false;closePrivateDialogs();if(!state.trips.some(t=>t.id===id))return;state.tripId=id;state.tab="plan";state.moreTab="explore";state.exploreSearch="";state.exploreRegion="all";state.selectedDay=null;if(state.demo){state.data={tasks:[],trip_stops:[],activities:[],bookings:[],decisions:[],transport_legs:[],trip_assets:[],trip_expenses:[],trip_reminders:[]};render();}else loadTrip().catch(fail);}
 async function refresh(){if(state.demo){render();toast("Preview mode — changes are not saved.");return;}try{await loadTrips();toast("Up to date");}catch(error){fail(error);}}
 function attachEvents(){
   document.addEventListener('toggle',e=>{const el=e.target;if(el.id==='cost-summary'){state.costSummaryOpen=el.open;localStorage.setItem('trip-planner-cost-summary-open',el.open?'1':'0');return;}if(!el.matches?.('details[data-cost-id]'))return;if(el.open)state.costOpen=el.dataset.costId;else if(state.costOpen===el.dataset.costId)state.costOpen=null;},true);
@@ -561,6 +571,9 @@ function attachEvents(){
     if(e.target.id==="wallet-search"){const start=e.target.selectionStart;state.walletSearch=e.target.value;render();const input=$("#wallet-search");input?.focus();if(input&&start!=null)input.setSelectionRange(start,start);return;}
     if(e.target.id==="task-search"){const start=e.target.selectionStart;state.search=e.target.value;render();const input=$("#task-search");input?.focus();if(input&&start!=null)input.setSelectionRange(start,start);}
   });
+  function refreshExploreResults(){const results=$("#explore-results");if(results)results.innerHTML=renderExploreResults(state.data,canEdit());}
+  document.addEventListener("input",e=>{if(e.target.id==="explore-search"){state.exploreSearch=e.target.value;refreshExploreResults();}});
+  document.addEventListener("change",e=>{if(e.target.id==="explore-location"){state.exploreRegion=e.target.value;refreshExploreResults();}});
   document.addEventListener("input",e=>{if(e.target.id==="saved-search"){const pos=e.target.selectionStart;state.savedSearch=e.target.value;render();const input=$("#saved-search");input?.focus();if(input&&pos!=null)input.setSelectionRange(pos,pos);}});
   document.addEventListener("change",e=>{if(e.target.id==="saved-category"){state.savedCategory=e.target.value;render();}});
   document.addEventListener("submit",async e=>{
