@@ -1,15 +1,16 @@
 import { categories as packingCategories, people as packingPeople, bags as packingBags, renameableBags, bagNames, bagNameKey, bagLabel, isBagName, isPacking, ordinaryTasks, packingTasks, renderPacking, parsePacking, packingKey, newPackingUI, packingAction } from "./packing.js?v=7";
 import { renderNotes, noteLines } from "./notes.js?v=1";
 import { costEntries, renderCosts, splitRow, validateExpense, equalShares, percentShare } from "./costs.js?v=5";
-import { navigationIcon, buildTripView, renderPlan as renderUnifiedPlan, renderWallet, renderItemDetail } from "./trip-view.js?v=4";
+import { navigationIcon, buildTripView, renderPlan as renderUnifiedPlan, renderWallet, renderItemDetail } from "./trip-view.js?v=5";
 import { sharedData } from "./privacy-ui.js?v=1";
+import {renderNavigation,renderHome,renderDirectory,routeFor,destination} from "./navigation.js?v=1";
 /* Trip Planner v1 — plain browser JavaScript; no private trip data in source control. */
 import { buildItineraryExportRows, makeItineraryPng } from "./itinerary-export.js?v=2";
 const $ = selector => document.querySelector(selector);
 const esc = value => String(value == null ? "" : value).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const config = window.TRIP_PLANNER_CONFIG || {};
 const isDemo = new URLSearchParams(location.search).get("demo") === "1";
-const NAV = [["plan","◇","Plan"],["tasks","☑","Tasks"],["wallet","▤","Wallet"],["costs","£","Costs"],["more","⋯","More"]];
+
 const TABLE = {task:"tasks",stop:"trip_stops",activity:"activities",booking:"bookings",decision:"decisions",trip:"trips",invite:"trip_invitations",leg:"transport_legs",asset:"trip_assets",expense:"trip_expenses",reminder:"trip_reminders"};
 const PRIORITIES = [["1","Urgent"],["2","High"],["3","Normal"]];
 const STATUSES = {
@@ -38,7 +39,7 @@ FIELDS.asset=[FIELD("title","Attachment title","text",{required:true,full:true})
 for(const type of ["task","stop","activity","booking","decision","leg","asset","expense","reminder"]){
   FIELDS[type].push(FIELD("visibility","Visibility","select",{options:[["shared","Shared — trip members"],["private","Private — owner and selected members"]],full:true}));
 }
-const state={costSummaryOpen:localStorage.getItem('trip-planner-cost-summary-open')==='1',costCurrency:localStorage.getItem('trip-planner-cost-currency')==='JPY'?'JPY':'GBP',preview:false,members:[],client:null,user:null,trips:[],tripId:null,tab:"plan",moreTab:"explore",filter:"open",category:"all",search:"",exploreSearch:"",exploreRegion:"all",savedSearch:"",savedCategory:"all",savedStatus:"active",selectedDay:null,detailKey:null,walletSearch:"",walletFilter:"all",ticketIndex:0,data:{tasks:[],trip_stops:[],activities:[],bookings:[],decisions:[],transport_legs:[],trip_assets:[],trip_expenses:[],trip_reminders:[]},invites:[],member:null,demo:isDemo,busy:false,refreshVersion:0,channel:null};
+const state={costSummaryOpen:localStorage.getItem('trip-planner-cost-summary-open')==='1',costCurrency:localStorage.getItem('trip-planner-cost-currency')==='JPY'?'JPY':'GBP',preview:false,members:[],client:null,user:null,trips:[],tripId:null,tab:"home",moreTab:"menu",filter:"open",category:"all",search:"",exploreSearch:"",exploreRegion:"all",savedSearch:"",savedCategory:"all",savedStatus:"active",selectedDay:null,detailKey:null,walletSearch:"",walletFilter:"all",ticketIndex:0,data:{tasks:[],trip_stops:[],activities:[],bookings:[],decisions:[],transport_legs:[],trip_assets:[],trip_expenses:[],trip_reminders:[]},invites:[],member:null,demo:isDemo,busy:false,refreshVersion:0,channel:null};
 const day=date => date ? new Date(date+"T12:00:00Z").toLocaleDateString("en-GB",{day:"numeric",month:"short",timeZone:"UTC"}) : "Date TBC";
 const longDay=date => date ? new Date(date+"T12:00:00Z").toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short",year:"numeric",timeZone:"UTC"}) : "Date TBC";
 const nights=(from,to)=>from&&to?Math.max(0,Math.round((Date.parse(to+"T00:00:00Z")-Date.parse(from+"T00:00:00Z"))/86400000)):0;
@@ -81,7 +82,7 @@ function demoFixture(){
 }
 async function init(){
   if("serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost")){
-    navigator.serviceWorker.register("./sw.js?v=32",{updateViaCache:"none"}).catch(()=>{});
+    navigator.serviceWorker.register("./sw.js?v=33",{updateViaCache:"none"}).catch(()=>{});
   }
   if(state.demo){const v=demoFixture();state.trips=[v.t];state.tripId=v.t.id;state.data=v.d;render();return;}
   if(!(config.url && config.publishableKey)){
@@ -163,20 +164,24 @@ function subscribe(id){
   );
   state.channel=channel.subscribe();
 }
-function nav(){return NAV.map(([id,ico,title])=>'<button type="button" class="nav-link '+(state.tab===id?"active":"")+'" data-tab="'+id+'" aria-label="'+title+'" aria-current="'+(state.tab===id?"page":"false")+'"><span class="nav-ico">'+navigationIcon(id)+'</span><span class="nav-label">'+title+"</span></button>").join("");}
+function nav(){return renderNavigation(state.tab,state.moreTab);}
+function navigateTo(key,day){const route=routeFor(key);state.tab=route.tab;state.moreTab=route.moreTab;state.search="";if(key==="plan"&&day){state.planTrip=state.tripId;state.selectedDay=day;}render();if(day&&key==="plan"){requestAnimationFrame(()=>document.querySelector('[data-plan-day="'+day+'"][aria-expanded]')?.scrollIntoView({block:"start",behavior:"instant"}));}else window.scrollTo({top:0,behavior:"instant"});}
+
 function render(){
   if(!state.demo&&!state.user){renderAuth();return;}
   rememberPackingRoute();
   const t=trip();
-  const names={plan:"Your plan",tasks:"Checklist",wallet:"Travel wallet",costs:"Trip costs",more:"Trip details"};
+  const names={home:"Home",plan:"Plan",tasks:"Tasks",wallet:"Wallet",costs:"Costs",more:"More"};
+  const subNames={packing:"Packing",explore:"Explore",saved:"Saved",decisions:"Decisions",settings:"Settings",menu:"More"};
   const packingPage=state.tab==="more"&&state.moreTab==="packing"&&!!t;
-  const title=t?(packingPage?"Packing":names[state.tab]):"Your trips";
+  const title=t?(state.tab==="more"?subNames[state.moreTab]||"More":names[state.tab]):"Your trips";
+  const pageClass=state.tab==="more"?" page-"+esc(state.moreTab):"";
   const back=state.trips.length>1?'<button class="icon-button" data-action="trips" title="Switch trip" aria-label="Switch trip">⇄</button>':"";
   $("#app").className="";
-  $("#app").innerHTML='<div class="layout"><aside class="sidebar"><div class="brand"><span class="brand-mark">✦</span><span>Trip Planner</span></div><nav class="side-nav" aria-label="Main">'+nav()+'</nav><div class="side-foot"><small>'+esc(state.user?.email||"Demo mode")+'</small><button class="button button-small" data-action="trips">Switch / add trip</button></div></aside><main class="main view-'+esc(state.tab)+(packingPage?' packing-page':'')+'"><div class="topline"><div class="topline-left"><p class="eyebrow">'+esc(t?.title||"TRIP PLANNER")+'</p><h1>'+esc(title)+'</h1><p class="sub">'+esc(t?.destination||"Plan your next adventure")+(t?.start_date?" · "+esc(day(t.start_date))+" – "+esc(day(t.end_date)):"")+'</p></div><div class="head-actions">'+back+'<button class="icon-button" data-action="refresh" title="Refresh" aria-label="Refresh">↻</button></div></div>'+
+  $("#app").innerHTML='<div class="layout"><aside class="sidebar"><div class="brand"><span class="brand-mark">✦</span><span>Trip Planner</span></div><nav class="side-nav" aria-label="Main">'+nav()+'</nav><div class="side-foot"><small>'+esc(state.user?.email||"Demo mode")+'</small><button class="button button-small" data-action="trips">Switch / add trip</button></div></aside><main class="main view-'+esc(state.tab)+(packingPage?' packing-page':'')+pageClass+'"><div class="topline"><div class="topline-left"><p class="eyebrow">'+esc(t?.title||"TRIP PLANNER")+'</p><h1>'+esc(title)+'</h1><p class="sub">'+esc(t?.destination||"Plan your next adventure")+(t?.start_date?" · "+esc(day(t.start_date))+" – "+esc(day(t.end_date)):"")+'</p></div><div class="head-actions">'+back+'<button class="icon-button" data-action="refresh" title="Refresh" aria-label="Refresh">↻</button></div></div>'+
     (state.preview?'<div class="status-banner"><strong>Shared member preview</strong> — read-only access with no private grants. <button class="button button-small" data-action="preview-shared">Exit preview</button></div>':'')+
     (state.demo?'<div class="status-banner"><strong>Preview only.</strong> These are fictional examples. Changes are not saved and no personal information is stored. Connect your own Supabase project to activate private, shared trips.</div>':!navigator.onLine?'<div class="status-banner"><strong>Offline.</strong> Your private trip data needs a network connection.</div>':"")+
-    (!t && state.tab!=="more"?renderNoTrips():state.tab==="plan"?renderPlanView():state.tab==="tasks"?renderTasks():state.tab==="wallet"?renderWallet(trip(),state.data,{search:state.walletSearch,filter:state.walletFilter,canEdit:canEdit()}):state.tab==="costs"?renderCosts(state.data,{canEdit:canEdit(),filter:state.costFilter||"all",today:tripToday(),expandedId:state.costOpen,summaryCurrency:state.costCurrency,summaryOpen:state.costSummaryOpen,paidBy:state.demo?"Me":(state.user?.user_metadata?.full_name||"Trip owner")}):renderMore())+
+    (!t && state.tab!=="more"?renderNoTrips():state.tab==="home"?renderHome(t,state.data,{today:tripToday()}):state.tab==="plan"?renderPlanView():state.tab==="tasks"?renderTasks():state.tab==="wallet"?renderWallet(trip(),state.data,{search:state.walletSearch,filter:state.walletFilter,canEdit:canEdit()}):state.tab==="costs"?renderCosts(state.data,{canEdit:canEdit(),filter:state.costFilter||"all",today:tripToday(),expandedId:state.costOpen,summaryCurrency:state.costCurrency,summaryOpen:state.costSummaryOpen,paidBy:state.demo?"Me":(state.user?.user_metadata?.full_name||"Trip owner")}):renderMore())+
     '</main><nav class="bottom-nav" aria-label="Main">'+nav()+'</nav></div>';
   syncItemDetail();
 }
@@ -232,7 +237,7 @@ function renderTasks(){
   const tasks=ordinaryTasks(state.data.tasks);
   const cats=[...new Set(tasks.map(t=>t.category||"General"))].sort();
   let filtered=tasks.filter(t=>(state.filter==="all"||(state.filter==="open"?t.status!=="done":t.status===state.filter))&&(state.category==="all"||(t.category||"General")===state.category)&&(t.title+" "+(t.notes||"")).toLowerCase().includes(state.search.toLowerCase())).sort(taskSort);
-  return '<div class="section-head"><div><h2>All tasks</h2><p>Search, tick off and prioritise everything.</p><button class="button button-small" data-tab="more" data-more="packing">Packing list · '+packingTasks(state.data.tasks).filter(t=>t.status!=="done").length+' left ↗</button></div>'+(canEdit()?'<button class="button button-primary button-small" data-action="new-task">+ New task</button>':"")+'</div><div class="filters"><input class="filter-search" id="task-search" type="search" placeholder="Search checklist" aria-label="Search tasks" value="'+esc(state.search)+'"><select class="filter-select" data-filter="status" aria-label="Task status">'+[["open","Outstanding"],["all","All statuses"],["todo","To do"],["doing","In progress"],["blocked","Blocked"],["done","Completed"]].map(([id,n])=>'<option value="'+id+'" '+(state.filter===id?"selected":"")+'>'+n+'</option>').join("")+'</select><select class="filter-select" data-filter="category" aria-label="Task category"><option value="all">All categories</option>'+cats.map(c=>'<option '+(state.category===c?"selected":"")+' value="'+esc(c)+'">'+esc(c)+'</option>').join("")+'</select></div><div class="stack">'+(filtered.length?filtered.map(taskRow).join(""):emptySmall("No matching tasks","Try another filter or add a task.",canEdit()?"new-task":"",canEdit()?"Add task":""))+'</div>';
+  return '<div class="section-head"><div><h2>All tasks</h2><button class="hub-text-button" data-destination="packing">Packing list · '+packingTasks(state.data.tasks).filter(t=>t.status!=="done").length+' left ›</button></div>'+(canEdit()?'<button class="button button-primary button-small" data-action="new-task">+ New task</button>':"")+'</div><div class="filters"><input class="filter-search" id="task-search" type="search" placeholder="Search checklist" aria-label="Search tasks" value="'+esc(state.search)+'"><select class="filter-select" data-filter="status" aria-label="Task status">'+[["open","Outstanding"],["all","All statuses"],["todo","To do"],["doing","In progress"],["blocked","Blocked"],["done","Completed"]].map(([id,n])=>'<option value="'+id+'" '+(state.filter===id?"selected":"")+'>'+n+'</option>').join("")+'</select><select class="filter-select" data-filter="category" aria-label="Task category"><option value="all">All categories</option>'+cats.map(c=>'<option '+(state.category===c?"selected":"")+' value="'+esc(c)+'">'+esc(c)+'</option>').join("")+'</select></div><div class="stack">'+(filtered.length?filtered.map(taskRow).join(""):emptySmall("No matching tasks","Try another filter or add a task.",canEdit()?"new-task":"",canEdit()?"Add task":""))+'</div>';
 }
 function renderPlanView(){if(state.planTrip!==state.tripId){state.planTrip=state.tripId;const today=tripToday();if(tripDates().includes(today))state.selectedDay=today;}return renderUnifiedPlan(trip(),{...state.data,tasks:ordinaryTasks(state.data.tasks)},{expandedDay:state.selectedDay,today:tripToday(),canEdit:canEdit(),canShare:true});}
 function openItemDetail(key){
@@ -269,9 +274,9 @@ function renderExploreResults(data,editable=false){
 }
 
 function renderMore(){
-  if(!trip())state.moreTab="settings";
-  const subtabs=[["explore","Explore"],["packing","Packing"],["saved","Saved"],["decisions","Decisions"],["settings","Settings"]];
-  return '<div class="tabs more-tabs">'+subtabs.map(([id,label])=>'<button class="tab '+(state.moreTab===id?"active":"")+'" data-more="'+id+'">'+label+"</button>").join("")+'</div>'+(state.moreTab==="explore"?renderExplore(state.data,canEdit()):state.moreTab==="packing"?renderPacking(state.data.tasks,{canEdit:canEdit(),ui:state.packingUI??=newPackingUI()}):state.moreTab==="saved"?renderSaved():state.moreTab==="decisions"?renderDecisions():renderSettings());
+ if(!trip())state.moreTab="settings";
+ if(state.moreTab==="menu")return renderDirectory(state.data);
+ return (state.moreTab==="packing"?renderPacking(state.data.tasks,{canEdit:canEdit(),ui:state.packingUI??=newPackingUI()}):state.moreTab==="explore"?renderExplore(state.data,canEdit()):state.moreTab==="saved"?renderSaved():state.moreTab==="decisions"?renderDecisions():renderSettings());
 }
 
 function renderSaved(){
@@ -556,7 +561,7 @@ async function importTrip(file){
         const result=await state.client.from(key).insert(records);
         if(result.error)throw result.error;
       }
-      state.tripId=newId;await loadTrips();state.tab="plan";render();
+      state.tripId=newId;await loadTrips();state.tab="home";render();
     }
     toast("Trip imported successfully");
   }catch(error){
@@ -564,12 +569,13 @@ async function importTrip(file){
     throw error;
   }
 }
-function changeTrip(id){state.packingUI=newPackingUI();state.preview=false;closePrivateDialogs();if(!state.trips.some(t=>t.id===id))return;state.tripId=id;state.tab="plan";state.moreTab="explore";state.exploreSearch="";state.exploreRegion="all";state.selectedDay=null;if(state.demo){state.data={tasks:[],trip_stops:[],activities:[],bookings:[],decisions:[],transport_legs:[],trip_assets:[],trip_expenses:[],trip_reminders:[]};render();}else loadTrip().catch(fail);}
+function changeTrip(id){state.packingUI=newPackingUI();state.preview=false;closePrivateDialogs();if(!state.trips.some(t=>t.id===id))return;state.tripId=id;state.tab="home";state.moreTab="menu";state.exploreSearch="";state.exploreRegion="all";state.selectedDay=null;if(state.demo){state.data={tasks:[],trip_stops:[],activities:[],bookings:[],decisions:[],transport_legs:[],trip_assets:[],trip_expenses:[],trip_reminders:[]};render();}else loadTrip().catch(fail);}
 async function refresh(){if(state.demo){render();toast("Preview mode — changes are not saved.");return;}try{await loadTrips();toast("Up to date");}catch(error){fail(error);}}
 function attachEvents(){
   document.addEventListener('toggle',e=>{const el=e.target;if(el.id==='cost-summary'){state.costSummaryOpen=el.open;localStorage.setItem('trip-planner-cost-summary-open',el.open?'1':'0');return;}if(!el.matches?.('details[data-cost-id]'))return;if(el.open)state.costOpen=el.dataset.costId;else if(state.costOpen===el.dataset.costId)state.costOpen=null;},true);
   document.addEventListener("click",async e=>{
-    const navEl=e.target.closest("[data-tab]");if(navEl){e.preventDefault();state.tab=navEl.dataset.tab;if(navEl.dataset.more)state.moreTab=navEl.dataset.more;state.search="";render();window.scrollTo({top:0,behavior:"instant"});return;}
+    const destinationEl=e.target.closest("[data-destination]");if(destinationEl){e.preventDefault();navigateTo(destinationEl.dataset.destination,destinationEl.dataset.homeDay);return;}
+    const navEl=e.target.closest("[data-tab]");if(navEl){e.preventDefault();state.tab=navEl.dataset.tab;if(navEl.dataset.more)state.moreTab=navEl.dataset.more;else if(state.tab==="more")state.moreTab="menu";state.search="";render();window.scrollTo({top:0,behavior:"instant"});return;}
     const savedStatus=e.target.closest('[data-saved-status]');if(savedStatus){state.savedStatus=savedStatus.dataset.savedStatus;render();return;}
     const costCurrency=e.target.closest('[data-cost-currency]');if(costCurrency){state.costCurrency=costCurrency.dataset.costCurrency==='JPY'?'JPY':'GBP';state.costSummaryOpen=true;localStorage.setItem('trip-planner-cost-currency',state.costCurrency);render();return;}
     const costFilter=e.target.closest('[data-cost-filter]');if(costFilter){state.costFilter=costFilter.dataset.costFilter;render();return;}
@@ -578,7 +584,7 @@ function attachEvents(){
     const walletFilter=e.target.closest("[data-wallet-filter]");if(walletFilter){state.walletFilter=walletFilter.dataset.walletFilter;render();return;}
     const dayEl=e.target.closest("[data-day]");if(dayEl){state.selectedDay=dayEl.dataset.day;render();requestAnimationFrame(()=>document.querySelector('.day-chip.active')?.scrollIntoView({behavior:"smooth",inline:"center",block:"nearest"}));return;}
     const ticketEl=e.target.closest("[data-ticket-index]");if(ticketEl){state.ticketIndex=Number(ticketEl.dataset.ticketIndex)||0;return renderTicketWallet();}
-    const more=e.target.closest("[data-more]");if(more){state.moreTab=more.dataset.more;render();return;}
+    const more=e.target.closest("[data-more]");if(more){state.moreTab=more.dataset.more;render();window.scrollTo({top:0,behavior:"instant"});return;}
     const t=e.target.closest("[data-trip]");if(t){changeTrip(t.dataset.trip);return;}
     const action=e.target.closest("[data-action]");if(!action)return;
     const name=action.dataset.action,id=action.dataset.id;
