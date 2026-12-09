@@ -35,7 +35,12 @@ depUI.query='Leave bag';packingAction(depUI,'packing-expand',{},withDeparture);h
 
 const renamed=[...bagTasks,{id:'cfg',category:bagNameKey('dad-cabin'),title:'Blue duffel',status:'done'}];
 assert.equal(bagLabel('dad-cabin',bagNames(renamed)),'Blue duffel');assert.equal(packingTasks(renamed).length,3);assert.equal(ordinaryTasks(renamed).length,0);
-const renameUI=newPackingUI();h=renderPacking(renamed,{ui:renameUI,canEdit:true});assert.match(h,/Blue duffel/);assert.match(h,/Rename bags/);assert.match(h,/1 \/ 2/);
+const renameUI=newPackingUI();h=renderPacking(renamed,{ui:renameUI,canEdit:true});assert.match(h,/Blue duffel/);assert.match(h,/Options/);assert.doesNotMatch(h,/Rename bags/);packingAction(renameUI,'packing-tools',{},renamed);h=renderPacking(renamed,{ui:renameUI,canEdit:true});assert.match(h,/Rename bags/);assert.match(h,/1 \/ 2/);
 renameUI.query='Blue duffel';h=renderPacking(renamed,{ui:renameUI,canEdit:true});assert.match(h,/data-task-check="x1"/);assert.doesNotMatch(h,/data-task-check="x2"/);
 h=renderPacking(renamed,{ui:newPackingUI(),publicView:true});assert.match(h,/Blue duffel/);assert.doesNotMatch(h,/data-action="rename-bag"/);
 const unsafe=[...bagTasks,{id:'cfg',category:bagNameKey('dad-cabin'),title:'<script>test</script>',status:'done'}];assert.doesNotMatch(renderPacking(unsafe,{ui:newPackingUI()}),/<script>/);
+
+const compactUI=newPackingUI();h=renderPacking(renamed,{ui:compactUI,canEdit:true});assert.match(h,/pack-summary/);assert.match(h,/pack-toolbar/);assert.doesNotMatch(h,/id="packing-search"/);assert.doesNotMatch(h,/pack-chips/);assert.doesNotMatch(h,/data-action="packing-expand"/);assert.match(h,/Blue duffel/);
+packingAction(compactUI,'packing-tools',{},renamed);h=renderPacking(renamed,{ui:compactUI,canEdit:true});assert.match(h,/id="packing-search"/);assert.match(h,/pack-chips/);assert.match(h,/data-action="packing-expand"/);
+packingAction(compactUI,'packing-person',{dataset:{person:'Dad'}},renamed);packingAction(compactUI,'packing-tools',{},renamed);h=renderPacking(renamed,{ui:compactUI,canEdit:true});assert.match(h,/pack-filter-summary/);assert.doesNotMatch(h,/pack-chips/);packingAction(compactUI,'packing-clear-filters',{},renamed);assert.equal(compactUI.person,'all');
+packingAction(compactUI,'packing-edit-mode',{},renamed);h=renderPacking(renamed,{ui:compactUI,canEdit:true});assert.match(h,/pack-edit-banner/);
