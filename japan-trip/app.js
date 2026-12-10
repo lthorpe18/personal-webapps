@@ -1,4 +1,4 @@
-import {isPokemonCard,renderPokemonCard,bindPokemonCardDetails} from './pokemon-saved.js?v=1';
+import {isPokemonCard,renderPokemonCard,bindPokemonCardDetails} from './pokemon-saved.js?v=2';
 import { categories as packingCategories, people as packingPeople, bags as packingBags, renameableBags, bagNames, bagNameKey, bagLabel, isBagName, isPacking, ordinaryTasks, packingTasks, renderPacking, parsePacking, packingKey, newPackingUI, packingAction } from "./packing.js?v=7";
 import { renderNotes, noteLines } from "./notes.js?v=1";
 import { costEntries, renderCosts, splitRow, validateExpense, equalShares, percentShare } from "./costs.js?v=5";
@@ -290,10 +290,7 @@ function renderSaved(){
     (items.length?'<div class="saved-grid">'+items.map(reminderCard).join("")+'</div>':emptySmall("Nothing saved here","Save a photo, link or note you want to remember during the trip.",canEdit()?"new-reminder":"",canEdit()?"Save something":""));
 }
 function reminderCard(v){
-  if(isPokemonCard(v))return renderPokemonCard(v,{editable:canEdit(),privacy:privacyBadge(v),actions:canEdit()?'<button class="button button-primary button-small" data-close-pokemon data-action="toggle-reminder" data-id="'+esc(v.id)+'">'+(v.status==="done"?"Put back":"Found / done")+'</button><button class="button button-small" data-close-pokemon data-action="edit-reminder" data-id="'+esc(v.id)+'">Edit</button>':""});
-  const image=v.image_data_url?'<button class="saved-image-button" data-action="open-reminder-image" data-id="'+esc(v.id)+'" aria-label="Open image for '+esc(v.title)+'"><img class="saved-image" src="'+esc(v.image_data_url)+'" alt="'+esc(v.title)+'"></button>':'';
-  const website=v.link_url?link(v.link_url,"Open link"):"";
-  return '<article class="panel saved-card '+(v.status==="done"?"is-done":"")+'">'+image+'<div class="saved-card-body"><div class="saved-card-top"><span class="pill">'+esc(v.category||"General")+'</span>'+privacyBadge(v)+'</div><h3>'+esc(v.title)+'</h3>'+(v.notes?renderNotes(v.notes):'')+'<div class="saved-card-actions">'+website+(canEdit()?'<button class="button button-small" data-action="toggle-reminder" data-id="'+esc(v.id)+'">'+(v.status==="done"?"Put back":"Found / done")+'</button><button class="icon-button" data-action="edit-reminder" data-id="'+esc(v.id)+'" aria-label="Edit saved item">✎</button>':"")+'</div></div></article>';
+  return renderPokemonCard(v,{editable:canEdit(),privacy:privacyBadge(v),actions:canEdit()?'<button class="button button-primary button-small" data-close-pokemon data-action="toggle-reminder" data-id="'+esc(v.id)+'">'+(v.status==="done"?"Put back":"Found / done")+'</button><button class="button button-small" data-close-pokemon data-action="edit-reminder" data-id="'+esc(v.id)+'">Edit</button>':""});
 }
 
 function renderDecisions(){

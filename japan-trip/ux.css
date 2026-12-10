@@ -29,4 +29,16 @@
 .pokemon-detail-image{display:block;max-width:100%;max-height:360px;object-fit:contain}
 .pokemon-detail-price .pokemon-price-yen{font-size:1.45rem}
 .pokemon-detail-actions{padding-top:10px;border-top:1px solid var(--line)}
-@media(max-width:650px){.main .saved-grid:has(.pokemon-card){grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.main .saved-grid:has(.pokemon-card)>.saved-card:not(.pokemon-card){grid-column:1/-1}.pokemon-tile-info{padding:9px}.pokemon-art-stage{padding:5px}}
+@media(max-width:650px){.main .saved-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.pokemon-tile-info{padding:9px}.pokemon-art-stage{padding:5px}}
+
+/* All saved items share the same compact tile and detail interaction. */
+.main .saved-grid{align-items:stretch}
+.saved-unified-tile .pokemon-card-open{flex:1}
+.saved-unified-tile .pokemon-tile-info{flex:1;grid-template-rows:auto 1fr auto}
+.saved-unified-tile .pokemon-card-name{min-height:2.6em}
+.saved-unified-tile .pokemon-more{align-self:end}
+.saved-tile-meta{display:flex;align-items:flex-start;min-height:50px;padding:8px 0;border-top:1px solid var(--line)}
+.saved-tile-placeholder{width:100%;height:100%;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:12px;box-sizing:border-box;text-align:center;color:var(--pine);overflow:hidden}
+.saved-tile-placeholder svg{width:42px;height:42px;flex-shrink:0;opacity:.8}
+.saved-placeholder-category{font-weight:750;font-size:.8rem;line-height:1.2;overflow-wrap:anywhere}
+.saved-placeholder-preview{color:var(--muted);font-size:.72rem;line-height:1.4;display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
