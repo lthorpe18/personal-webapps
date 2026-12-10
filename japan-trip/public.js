@@ -1,3 +1,4 @@
+import {isPokemonCard,renderPokemonCard,bindPokemonCardDetails} from './pokemon-saved.js?v=1';
 import {ordinaryTasks,packingTasks,renderPacking,newPackingUI,packingAction} from './packing.js?v=7';
 import {navigationIcon,buildTripView,renderPlan,renderWallet,renderItemDetail} from './trip-view.js?v=5';
 import {renderNavigation,renderHome,renderDirectory,routeFor} from './navigation.js?v=1';
@@ -25,7 +26,7 @@ function renderExplore(data,editable=false){
 
 function renderMore(){
  const reminders=[...(state.data.trip_reminders||[])].filter(v=>!isExplore(v)).sort((a,b)=>Number(a.status==='done')-Number(b.status==='done')||(a.sort_order||0)-(b.sort_order||0));
- const saved=reminders.length?'<div class="section-head"><div><h2>Saved for the trip</h2><p>Things to look out for, links and reference photos</p></div></div><div class="saved-grid">'+reminders.map(v=>'<article class="panel saved-card '+(v.status==='done'?'is-done':'')+'">'+(v.image_data_url?'<div class="saved-image-button"><img class="saved-image" src="'+esc(v.image_data_url)+'" alt="'+esc(v.title)+'"></div>':'')+'<div class="saved-card-body"><div class="saved-card-top"><span class="pill">'+esc(v.category||'General')+'</span></div><h3>'+esc(v.title)+'</h3>'+(v.notes?'<p>'+esc(v.notes)+'</p>':'')+'<div class="saved-card-actions">'+(v.link_url?'<a target="_blank" rel="noopener noreferrer" href="'+esc(v.link_url)+'">Open link ↗</a>':'')+'</div></div></article>').join('')+'</div>':'';
+ const saved=reminders.length?'<div class="section-head"><div><h2>Saved for the trip</h2><p>Things to look out for, links and reference photos</p></div></div><div class="saved-grid">'+reminders.map(v=>isPokemonCard(v)?renderPokemonCard(v):'<article class="panel saved-card '+(v.status==='done'?'is-done':'')+'">'+(v.image_data_url?'<div class="saved-image-button"><img class="saved-image" src="'+esc(v.image_data_url)+'" alt="'+esc(v.title)+'"></div>':'')+'<div class="saved-card-body"><div class="saved-card-top"><span class="pill">'+esc(v.category||'General')+'</span></div><h3>'+esc(v.title)+'</h3>'+(v.notes?'<p>'+esc(v.notes)+'</p>':'')+'<div class="saved-card-actions">'+(v.link_url?'<a target="_blank" rel="noopener noreferrer" href="'+esc(v.link_url)+'">Open link ↗</a>':'')+'</div></div></article>').join('')+'</div>':'';
  if(state.tab==='explore')return renderExplore(state.data);if(state.tab==='saved')return saved||'<div class="empty">Nothing saved here yet.</div>';if(state.tab==='decisions')return '<div class="section-head"><h2>Decisions & notes</h2></div><div class="stack">'+state.data.decisions.map(d=>'<article class="panel"><h3>'+esc(d.subject)+'</h3><p>'+esc(d.outcome)+'</p></article>').join('')+'</div>';return renderDirectory(state.data,{publicView:true});
 }
 function render(){
@@ -53,3 +54,5 @@ document.addEventListener('click',e=>{
 document.addEventListener('input',e=>{if(e.target.id==='packing-search'){const pos=e.target.selectionStart,ui=state.packingUI??=newPackingUI();ui.query=e.target.value;ui.expanded=null;render();const input=$('#packing-search');input?.focus({preventScroll:true});if(input&&pos!=null)input.setSelectionRange(pos,pos);return;}if(e.target.id==='wallet-search'){const start=e.target.selectionStart;state.walletSearch=e.target.value;render();$('#wallet-search').focus();if(start!=null)$('#wallet-search').setSelectionRange(start,start);}});
 $('#item-detail').addEventListener('cancel',()=>{state.detailKey=null;});$('#item-detail').addEventListener('click',e=>{if(e.target===$('#item-detail'))closeDetail();});
 load().catch(fail);
+
+bindPokemonCardDetails();
