@@ -53,3 +53,7 @@
 .pack-section-add .button{background:transparent;border:0;color:var(--pine);padding:5px 3px;min-height:30px;font-size:.72rem;font-weight:700}
 .pack-unpacked-view .pack-bag-table .pack-item-name{padding-block:6px}
 .pack-unpacked-view .pack-bag-table tbody tr:first-child{border-top:0}
+
+/* Packed note buttons must explicitly receive the same strike as plain item titles. */
+.pack-done .pack-item-name .pack-note-toggle{text-decoration:line-through;color:var(--muted)}
+.pack-note-toggle .pack-note-dot{display:inline-block;text-decoration:none}
