@@ -44,3 +44,17 @@ const compactUI=newPackingUI();h=renderPacking(renamed,{ui:compactUI,canEdit:tru
 packingAction(compactUI,'packing-tools',{},renamed);h=renderPacking(renamed,{ui:compactUI,canEdit:true});assert.match(h,/id="packing-search"/);assert.match(h,/pack-chips/);assert.match(h,/data-action="packing-expand"/);
 packingAction(compactUI,'packing-person',{dataset:{person:'Dad'}},renamed);packingAction(compactUI,'packing-tools',{},renamed);h=renderPacking(renamed,{ui:compactUI,canEdit:true});assert.match(h,/pack-filter-summary/);assert.doesNotMatch(h,/pack-chips/);packingAction(compactUI,'packing-clear-filters',{},renamed);assert.equal(compactUI.person,'all');
 packingAction(compactUI,'packing-edit-mode',{},renamed);h=renderPacking(renamed,{ui:compactUI,canEdit:true});assert.match(h,/pack-edit-banner/);
+
+// Main-toolbar filter: both views, counts unchanged, no task mutation.
+for(const mode of ['bags','people']){
+ const sample=structuredClone(withDeparture),before=JSON.stringify(sample),filterUI=newPackingUI();filterUI.mode=mode;
+ packingAction(filterUI,'packing-expand',{},sample);
+ let html=renderPacking(sample,{ui:filterUI,canEdit:true});
+ assert.match(html,/data-action="packing-filter" aria-pressed="false">Hide packed/);
+ assert.match(html,/data-task-check="x2"[^>]*checked/);
+ packingAction(filterUI,'packing-filter',{},sample);html=renderPacking(sample,{ui:filterUI,canEdit:true});
+ assert.match(html,/data-action="packing-filter" aria-pressed="true">Hide packed/);
+ assert.doesNotMatch(html,/data-task-check="x2"/);assert.match(html,/data-task-check="x1"/);assert.match(html,/1 \/ 2/);
+ packingAction(filterUI,'packing-filter',{},sample);html=renderPacking(sample,{ui:filterUI,canEdit:true});
+ assert.match(html,/data-task-check="x2"[^>]*checked/);assert.equal(JSON.stringify(sample),before);
+}

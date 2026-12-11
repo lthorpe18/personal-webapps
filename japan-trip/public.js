@@ -1,5 +1,5 @@
 import {isPokemonCard,renderPokemonCard,bindPokemonCardDetails} from './pokemon-saved.js?v=2';
-import {ordinaryTasks,packingTasks,renderPacking,newPackingUI,packingAction} from './packing.js?v=7';
+import {ordinaryTasks,packingTasks,renderPacking,newPackingUI,packingAction} from './packing.js?v=8';
 import {navigationIcon,buildTripView,renderPlan,renderWallet,renderItemDetail} from './trip-view.js?v=5';
 import {renderNavigation,renderHome,renderDirectory,routeFor} from './navigation.js?v=1';
 const $=s=>document.querySelector(s),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
