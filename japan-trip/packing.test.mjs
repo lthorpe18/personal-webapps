@@ -58,3 +58,16 @@ for(const mode of ['bags','people']){
  packingAction(filterUI,'packing-filter',{},sample);html=renderPacking(sample,{ui:filterUI,canEdit:true});
  assert.match(html,/data-task-check="x2"[^>]*checked/);assert.equal(JSON.stringify(sample),before);
 }
+
+const visualUI=newPackingUI();visualUI.hidePacked=true;packingAction(visualUI,'packing-expand',{},bagTasks);
+const beforeVisual=JSON.stringify(bagTasks);
+let visual=renderPacking(bagTasks,{ui:visualUI,canEdit:true});
+assert.match(visual,/data-pack-group="dad"/);assert.match(visual,/>1 left</);
+assert.match(visual,/pack-inline-category">Clothing/);assert.doesNotMatch(visual,/pack-bag-subhead/);
+assert.match(visual,/<details class="pack-bag-info">/);assert.doesNotMatch(visual,/data-action="rename-bag"/);
+packingAction(visualUI,'packing-tools',{},bagTasks);visual=renderPacking(bagTasks,{ui:visualUI,canEdit:true});
+assert.match(visual,/data-action="rename-bag" data-bag="dad-cabin"/);assert.match(visual,/data-action="new-packing"[^>]*data-bag="dad-cabin"/);
+packingAction(visualUI,'packing-filter',{},bagTasks);packingAction(visualUI,'packing-expand',{},bagTasks);
+visual=renderPacking(bagTasks,{ui:visualUI,canEdit:true});
+assert.match(visual,/pack-bag-subhead/);assert.match(visual,/data-task-check="x2"[^>]*checked/);
+assert.equal(JSON.stringify(bagTasks),beforeVisual);
